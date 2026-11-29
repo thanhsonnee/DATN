@@ -35,6 +35,18 @@ export function useCaHienTai(enabled = true) {
   })
 }
 
+/**
+ * Ca đã đóng gần nhất của cả quầy (két chung) — dùng để gợi ý tiền đầu ca.
+ * Trả về null nếu chưa có ca nào từng đóng.
+ */
+export function useCaDaDongGanNhat(enabled = true) {
+  return useQuery({
+    queryKey: ['cash-shift', 'last-closed'],
+    queryFn: () => api.get<CashShift | null>('/billing/cash-shifts/last-closed'),
+    enabled,
+  })
+}
+
 function useLamMoiBilling() {
   const qc = useQueryClient()
   return () => {

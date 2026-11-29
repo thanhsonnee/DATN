@@ -66,7 +66,7 @@ export function DangKyPage() {
             <Input label="Email (không bắt buộc)" name="email" type="email"
                    value={form.email} onChange={doi('email')}
                    error={loiTruong.email} placeholder="an.nguyen@gmail.com"
-                   hint="Dùng để lấy lại mật khẩu khi quên" />
+                   />
 
             <Input label="Mật khẩu" name="password" type="password" required
                    autoComplete="new-password"

@@ -20,6 +20,11 @@ public class RegistrationJobs {
     @Scheduled(cron = "0 0 1 * * *", zone = "Asia/Ho_Chi_Minh")
     public void xuLyHopDongJob() {
         try {
+            // Đóng/mở bảo lưu trước, để hợp đồng vừa hết bảo lưu không bị xét hết hạn khi còn FROZEN
+            int soBaoLuu = registrationService.capNhatTrangThaiBaoLuu();
+            if (soBaoLuu > 0) {
+                log.info("Job đêm đã đổi trạng thái bảo lưu của {} hợp đồng", soBaoLuu);
+            }
             int soLuong = registrationService.xuLyHetHan();
             if (soLuong > 0) {
                 log.info("Job đêm đã đóng {} hợp đồng hết hạn", soLuong);

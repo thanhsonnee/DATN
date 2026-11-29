@@ -14,7 +14,7 @@ public class CheckInJobs {
     private final CheckInService checkInService;
 
     /**
-     * Tự đóng các lượt quên quét ra, chạy lúc 23 giờ sau khi phòng gym đóng cửa.
+     * Tự đóng các lượt quên Checkout, chạy lúc 23 giờ sau khi phòng gym đóng cửa.
      */
     @Scheduled(cron = "0 0 23 * * *", zone = "Asia/Ho_Chi_Minh")
     public void dongLuotQuenQuetRa() {

@@ -12,14 +12,6 @@ export function useDangTrongPhong(enabled = true) {
   })
 }
 
-export function useThongKeCheckIn(days = 30, enabled = true) {
-  return useQuery({
-    queryKey: ['check-ins', 'stats', days],
-    queryFn: () => api.get<Record<string, number>>(`/check-ins/stats?days=${days}`),
-    enabled,
-  })
-}
-
 export function useLichSuCheckIn(memberId: number | null) {
   return useQuery({
     queryKey: ['check-ins', 'member', memberId],

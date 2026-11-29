@@ -15,9 +15,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @Tag(name = "Check-in", description = "Kiểm soát ra vào phòng tập")
@@ -49,7 +47,7 @@ public class CheckInController {
         return checkInService.quetVao(req.memberId(), userId, Boolean.TRUE.equals(req.override()));
     }
 
-    @Operation(summary = "Quét ra khi về")
+    @Operation(summary = "Checkout khi về")
     @PreAuthorize("hasAnyRole('RECEPTIONIST','ADMIN')")
     @PostMapping("/{memberId}/check-out")
     public CheckInResponse quetRa(@PathVariable Long memberId) {
@@ -109,19 +107,6 @@ public class CheckInController {
     @GetMapping("/member/{memberId}")
     public List<CheckInResponse> lichSu(@PathVariable Long memberId) {
         return checkInService.lichSuCuaHoiVien(memberId);
-    }
-
-    @Operation(summary = "Thống kê hiệu quả chống thất thoát",
-            description = "Đếm lượt vào theo từng kết quả. Số lượt BỊ CHẶN mới là chỉ số "
-                        + "đo hiệu quả của cơ chế kiểm soát.")
-    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNTANT')")
-    @GetMapping("/stats")
-    public Map<String, Long> thongKe(@RequestParam(defaultValue = "30") int days) {
-        Map<String, Long> ketQua = new LinkedHashMap<>();
-        for (Object[] dong : checkInService.thongKe(days)) {
-            ketQua.put(String.valueOf(dong[0]), ((Number) dong[1]).longValue());
-        }
-        return ketQua;
     }
 
     public record QuetVaoRequest(

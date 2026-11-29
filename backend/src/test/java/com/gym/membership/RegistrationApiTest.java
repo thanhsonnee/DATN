@@ -187,23 +187,39 @@ class RegistrationApiTest {
     // ------------------------------------------------------------ kích hoạt
 
     @Test
-    @DisplayName("Hội viên không tự kích hoạt hợp đồng của mình được")
+    @DisplayName("Hội viên không tự xác nhận (kích hoạt) hợp đồng của mình được")
     void kichHoat_hoiVienBiChan() {
         int id = muaGoi("FIT-06M", null, null).then().extract().path("id");
 
-        given().header(auth(tokenHoiVien))
-                .when().post("/registrations/" + id + "/activate")
+        given().contentType(ContentType.JSON).header(auth(tokenHoiVien))
+                .body(Map.of("method", "BANK_TRANSFER"))
+                .when().post("/billing/registrations/" + id + "/confirm")
                 .then().statusCode(403)
                 .body("code", equalTo("ACCESS_DENIED"));
     }
 
     @Test
-    @DisplayName("Lễ tân kích hoạt thì hợp đồng chạy và ngày hết hạn tính đúng theo thời hạn gói")
+    @DisplayName("Không còn đường kích hoạt hợp đồng mà không thu tiền")
+    void kichHoat_khongConDuongTat() {
+        int id = muaGoi("FIT-06M", null, null).then().extract().path("id");
+
+        given().header(auth(tokenLeTan))
+                .when().post("/registrations/" + id + "/activate")
+                .then().statusCode(greaterThanOrEqualTo(400));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT status FROM registrations WHERE id = ?", String.class, id))
+                .isEqualTo("PENDING_PAYMENT");
+    }
+
+    @Test
+    @DisplayName("Lễ tân xác nhận thu đủ thì hợp đồng chạy và ngày hết hạn tính đúng theo thời hạn gói")
     void kichHoat_tinhDungNgayHetHan() {
         int id = muaGoi("FIT-06M", null, null).then().extract().path("id");
 
-        String endDate = given().header(auth(tokenLeTan))
-                .when().post("/registrations/" + id + "/activate")
+        String endDate = given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("method", "BANK_TRANSFER"))
+                .when().post("/billing/registrations/" + id + "/confirm")
                 .then().statusCode(200)
                 .body("status", equalTo("ACTIVE"))
                 .body("startDate", equalTo(LocalDate.now().toString()))
@@ -219,10 +235,12 @@ class RegistrationApiTest {
         int id = muaGoi("FIT-06M", null, null).then().extract().path("id");
         kichHoat(id);
 
-        given().header(auth(tokenLeTan))
-                .when().post("/registrations/" + id + "/activate")
-                .then().statusCode(400)
-                .body("code", equalTo("INVALID_STATE"));
+        // Hóa đơn đã thu đủ nên xác nhận lần hai bị chặn, không kích hoạt lại
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("method", "BANK_TRANSFER"))
+                .when().post("/billing/registrations/" + id + "/confirm")
+                .then().statusCode(409)
+                .body("code", equalTo("ALREADY_PAID"));
     }
 
     // -------------------------------------------------------------- bảo lưu
@@ -383,9 +401,11 @@ class RegistrationApiTest {
         return given_().header(auth(tokenHoiVien)).body(body).when().post("/registrations");
     }
 
+    /** Kích hoạt đúng luồng thật: lễ tân xác nhận đã nhận đủ tiền chuyển khoản. */
     private String kichHoat(int registrationId) {
-        return given().header(auth(tokenLeTan))
-                .when().post("/registrations/" + registrationId + "/activate")
+        return given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("method", "BANK_TRANSFER"))
+                .when().post("/billing/registrations/" + registrationId + "/confirm")
                 .then().statusCode(200).extract().path("endDate");
     }
 

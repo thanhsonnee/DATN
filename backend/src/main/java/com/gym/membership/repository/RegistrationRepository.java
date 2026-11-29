@@ -43,6 +43,10 @@ public interface RegistrationRepository extends JpaRepository<Registration, Long
     List<Registration> findByFreezeStatusAndDeletedAtIsNullOrderByFreezeFromDateAsc(
             com.gym.membership.domain.FreezeStatus freezeStatus);
 
+    /** Hợp đồng có bảo lưu đã duyệt hoặc đang chạy — để job đêm đóng/mở trạng thái FROZEN. */
+    List<Registration> findByFreezeStatusInAndDeletedAtIsNull(
+            Collection<com.gym.membership.domain.FreezeStatus> freezeStatuses);
+
     /**
      * Hội viên có đang có hợp đồng hiệu lực không.
      *
