@@ -6,6 +6,7 @@ import com.gym.identity.service.EmployeeLookupService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -28,6 +29,7 @@ public class EmployeeController {
 
     @Operation(summary = "Danh sách nhân viên Sale đang hoạt động",
             description = "Lễ tân chọn Sale phụ trách bằng TÊN khi tạo lead tại quầy.")
+    @PreAuthorize("hasAnyRole('RECEPTIONIST','SALE','ADMIN')")
     @GetMapping("/sales")
     public List<EmployeeBriefResponse> sales() {
         return employeeLookupService.sales();

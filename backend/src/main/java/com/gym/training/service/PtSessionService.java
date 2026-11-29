@@ -9,6 +9,7 @@ import com.gym.identity.repository.UserRepository;
 import com.gym.membership.domain.Registration;
 import com.gym.membership.domain.RegistrationStatus;
 import com.gym.membership.repository.RegistrationRepository;
+import com.gym.membership.service.RegistrationAccessGuard;
 import com.gym.settings.service.SystemSettingService;
 import com.gym.training.domain.*;
 import com.gym.training.api.dto.PtSessionResponse;
@@ -55,6 +56,7 @@ public class PtSessionService {
     private final UserRepository userRepo;
     private final SessionCreditLedgerService soCai;
     private final SystemSettingService settings;
+    private final RegistrationAccessGuard accessGuard;
 
     // ------------------------------------------------------------- đặt lịch
 
@@ -73,6 +75,9 @@ public class PtSessionService {
         Registration hopDong = registrationRepo.findById(registrationId)
                 .filter(r -> r.getDeletedAt() == null)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy hợp đồng"));
+
+        // Hội viên chỉ được đặt lịch trên hợp đồng của chính mình
+        accessGuard.kiemTra(hopDong, actorUserId);
 
         if (hopDong.getStatus() != RegistrationStatus.ACTIVE) {
             throw ApiException.badRequest("CONTRACT_NOT_ACTIVE",

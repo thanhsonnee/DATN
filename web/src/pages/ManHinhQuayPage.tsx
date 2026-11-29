@@ -136,7 +136,7 @@ export function ManHinhQuayPage() {
                     </div>
                     <Button variant="secondary" loading={quetRa.isPending}
                             onClick={() => quetRa.mutate(c.memberId)}>
-                      Quét ra
+                      Checkout
                     </Button>
                   </li>
                 ))}

@@ -14,7 +14,6 @@ import { BuoiTapPage } from '@/pages/BuoiTapPage'
 import { LichDayPage } from '@/pages/LichDayPage'
 import { ManHinhQuayPage } from '@/pages/ManHinhQuayPage'
 import { ThuNganPage } from '@/pages/ThuNganPage'
-import { ThongKePage } from '@/pages/ThongKePage'
 import { BanHangPage } from '@/pages/BanHangPage'
 import { PhanHoiPage } from '@/pages/PhanHoiPage'
 import { QuanLyPhanHoiPage } from '@/pages/QuanLyPhanHoiPage'
@@ -77,8 +76,6 @@ export default function App() {
         <Route path="/quan-ly"
                element={canQuyen(<QuanLyHopDongPage />,
                         ['SALE', 'RECEPTIONIST', 'ACCOUNTANT', 'ADMIN'])} />
-        <Route path="/thong-ke"
-               element={canQuyen(<ThongKePage />, ['ADMIN', 'ACCOUNTANT'])} />
         <Route path="/quan-tri"
                element={canQuyen(<AdminDashboardPage />, ['ADMIN'])} />
         <Route path="/quan-tri/nhan-vien"

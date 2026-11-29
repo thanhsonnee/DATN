@@ -79,7 +79,7 @@ public class CheckInService {
         // đã giải quyết yêu cầu — không để hội viên còn kẹt trong hàng đợi màn hình quầy.
         hangDoiTuCheckIn.xoaYeuCau(memberId);
 
-        // Tự dọn lượt quên quét ra của NGÀY TRƯỚC trước khi xét gì khác — nếu không, một
+        // Tự dọn lượt quên Checkout của NGÀY TRƯỚC trước khi xét gì khác — nếu không, một
         // lượt tồn đọng do job đêm lỡ chạy (server tắt đúng lúc 23h) sẽ nằm mở song song
         // với lượt mới hôm nay, gây chồng lấn "đang trong phòng" và sai lệch số liệu.
         dongLuotMoTuNgayTruoc(memberId);
@@ -106,11 +106,11 @@ public class CheckInService {
             c.setResult(CheckInResult.DENIED_ALREADY_INSIDE);
             c.setIncidentType(IncidentType.SUSPECTED_SHARING);
             c.setIncidentNote("Đã quét vào lúc " + luotDangMoCungNgay.get().getCheckedInAt()
-                    + ", chưa quét ra — nghi dùng chung tài khoản hoặc quét nhầm lần hai");
+                    + ", chưa Checkout — nghi dùng chung tài khoản hoặc quét nhầm lần hai");
             return ghiNhan(c);
         }
 
-        // ---- Phát hiện bất thường khác (quét lại quá nhanh sau khi đã quét ra) ----
+        // ---- Phát hiện bất thường khác (quét lại quá nhanh sau khi đã Checkout) ----
         phatHienBatThuong(c, m);
 
         // ---- Tìm hợp đồng dùng để vào ----
@@ -155,12 +155,15 @@ public class CheckInService {
     private TrangThaiHopDong xacDinhTrangThaiHopDong(List<Registration> hopDongs, LocalDate homNay) {
         Registration dangChay = hopDongs.stream()
                 .filter(r -> r.allowsCheckIn()
+                          && !r.dangTrongKyBaoLuu(homNay)
                           && (r.getEndDate() == null || !r.getEndDate().isBefore(homNay)))
                 .findFirst().orElse(null);
 
         if (dangChay == null) {
+            // Chặn theo ngày bảo lưu chứ không chỉ theo status FROZEN, để không phụ thuộc job đêm
             boolean dangBaoLuu = hopDongs.stream()
-                    .anyMatch(r -> r.getStatus() == RegistrationStatus.FROZEN);
+                    .anyMatch(r -> r.getStatus() == RegistrationStatus.FROZEN
+                                || (r.allowsCheckIn() && r.dangTrongKyBaoLuu(homNay)));
             Registration choThanhToan = hopDongs.stream()
                     .filter(r -> r.getStatus() == RegistrationStatus.PENDING_PAYMENT)
                     .findFirst().orElse(null);
@@ -175,7 +178,7 @@ public class CheckInService {
         return new TrangThaiHopDong(dangChay, false, null, conNo);
     }
 
-    /** Lượt vào chưa quét ra, TÍNH TỪ ĐÚNG NGÀY HÔM NAY — dùng chung giữa {@link #quetVao} và {@link #xemTruoc}. */
+    /** Lượt vào chưa Checkout, TÍNH TỪ ĐÚNG NGÀY HÔM NAY — dùng chung giữa {@link #quetVao} và {@link #xemTruoc}. */
     private java.util.Optional<CheckIn> timLuotDangMoCungNgay(Long memberId) {
         return checkInRepo.timCacLuotDangMoThucSu(memberId).stream()
                 .filter(luotCu -> luotCu.getCheckedInAt().toLocalDate().equals(LocalDate.now()))
@@ -189,7 +192,7 @@ public class CheckInService {
      * thống thống kê. Quyết định cuối vẫn thuộc về người đứng quầy.
      */
     private void phatHienBatThuong(CheckIn c, Member m) {
-        // Quét lại quá nhanh SAU KHI ĐÃ QUÉT RA lượt trước — phải tính từ lúc RA
+        // Quét lại quá nhanh SAU KHI ĐÃ CHECKOUT lượt trước — phải tính từ lúc RA
         // (checkedOutAt), không phải lúc VÀO (checkedInAt), nếu không một người tập lâu
         // (vài tiếng) rồi chuyền thẻ ra ngay sau khi ra sẽ không bị phát hiện, vì khoảng
         // cách tính từ lúc vào luôn lớn hơn ngưỡng dù họ vừa ra cửa chưa đầy 1 phút.
@@ -201,7 +204,7 @@ public class CheckInService {
             long phut = Duration.between(luotCu.getCheckedOutAt(), OffsetDateTime.now()).toMinutes();
             if (phut < phutChongQuetLai) {
                 c.setIncidentType(IncidentType.ANTI_PASSBACK);
-                c.setIncidentNote("Quét lại sau " + phut + " phút kể từ lúc quét ra lượt trước");
+                c.setIncidentNote("Quét lại sau " + phut + " phút kể từ lúc Checkout lượt trước");
             }
         });
     }
@@ -250,7 +253,7 @@ public class CheckInService {
      * Hội viên tự bấm "Tôi đã đến phòng tập" trên app — CHƯA ghi lượt check-in nào,
      * chỉ đưa vào hàng đợi để màn hình quầy hiện tên + ảnh cho lễ tân đối chiếu.
      *
-     * <p>Nếu hội viên ĐANG THỰC SỰ Ở TRONG PHÒNG (chưa quét ra) thì KHÔNG đưa vào hàng
+     * <p>Nếu hội viên ĐANG THỰC SỰ Ở TRONG PHÒNG (chưa Checkout) thì KHÔNG đưa vào hàng
      * đợi — báo thẳng cho hội viên biết luôn, không làm phiền lễ tân bằng một yêu cầu
      * chắc chắn sẽ bị từ chối. Lý do sâu hơn: nếu vẫn đưa vào hàng đợi, lễ tân bấm "bỏ
      * qua" (hoặc hàng đợi tự hết hạn) sẽ xóa yêu cầu này khỏi hàng đợi mà KHÔNG ghi lượt
@@ -338,10 +341,10 @@ public class CheckInService {
                 .orElseThrow(() -> ApiException.badRequest("NOT_A_MEMBER", "Tài khoản chưa có hồ sơ hội viên"));
     }
 
-    /** Hội viên quét ra khi về. */
+    /** Hội viên Checkout khi về. */
     @Transactional
     public CheckInResponse quetRa(Long memberId) {
-        // Dọn trước các lượt quên quét ra của NGÀY TRƯỚC (nếu có) — để lượt thật sự cần
+        // Dọn trước các lượt quên Checkout của NGÀY TRƯỚC (nếu có) — để lượt thật sự cần
         // đóng bằng thao tác này luôn là lượt CỦA HÔM NAY, không lẫn với lượt tồn đọng cũ.
         dongLuotMoTuNgayTruoc(memberId);
 
@@ -370,7 +373,7 @@ public class CheckInService {
         quenQuet.forEach(c -> dongLuotQuen(c, gioDongCua));
 
         if (!quenQuet.isEmpty()) {
-            log.info("Tự đóng {} lượt check-in quên quét ra", quenQuet.size());
+            log.info("Tự đóng {} lượt check-in quên Checkout", quenQuet.size());
         }
         return quenQuet.size();
     }
@@ -381,7 +384,7 @@ public class CheckInService {
      *
      * <p>Job {@link #tuDongDongLuotQuenQuetRa} chỉ chạy nếu server đang sống đúng lúc cron
      * kích hoạt; nếu server khởi động lại quanh mốc đó (rất thường gặp khi đang phát
-     * triển, và có thể xảy ra cả khi deploy production), lượt quên quét ra có thể tồn
+     * triển, và có thể xảy ra cả khi deploy production), lượt quên Checkout có thể tồn
      * đọng nhiều ngày. Trong lúc đó, hội viên vẫn quét vào bình thường được (vì lượt tồn
      * đọng không cùng ngày nên không bị chặn "đang trong phòng"), tạo ra HAI lượt mở song
      * song cho cùng một người — sai cả "ai đang trong phòng" lẫn số liệu thời lượng tập.
@@ -395,7 +398,7 @@ public class CheckInService {
                 .forEach(c -> dongLuotQuen(c, gioDongCua));
     }
 
-    /** Đóng một lượt quên quét ra bằng giờ đóng cửa của ĐÚNG NGÀY hội viên vào, không phải hôm nay. */
+    /** Đóng một lượt quên Checkout bằng giờ đóng cửa của ĐÚNG NGÀY hội viên vào, không phải hôm nay. */
     private void dongLuotQuen(CheckIn c, LocalTime gioDongCua) {
         c.setCheckedOutAt(c.getCheckedInAt().with(gioDongCua));
         c.setAutoClosed(true);
@@ -413,12 +416,6 @@ public class CheckInService {
     public List<CheckInResponse> dangTrongPhongTap() {
         return checkInRepo.dangTrongPhongTap()
                 .stream().map(CheckInResponse::from).toList();
-    }
-
-    /** Thống kê hiệu quả chống thất thoát trong N ngày gần nhất. */
-    @Transactional(readOnly = true)
-    public List<Object[]> thongKe(int soNgay) {
-        return checkInRepo.thongKeTheoKetQua(OffsetDateTime.now().minusDays(soNgay));
     }
 
     private CheckInResponse ghiNhan(CheckIn c) {

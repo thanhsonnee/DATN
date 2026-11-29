@@ -49,7 +49,7 @@ public class MemberController {
     }
 
     @Operation(summary = "Hồ sơ đầy đủ của một hội viên",
-            description = "Dùng để nạp sẵn form sửa thông tin cá nhân tại quầy.")
+            description = "Dùng để xem thông tin cá nhân hội viên tại quầy.")
     @PreAuthorize("hasAnyRole('RECEPTIONIST','ADMIN')")
     @GetMapping("/{memberId}")
     public MemberProfileResponse layThongTin(@PathVariable Long memberId) {

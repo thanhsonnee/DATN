@@ -102,14 +102,6 @@ export function useMuaGoi() {
   })
 }
 
-export function useKichHoat() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api.post<Registration>(`/registrations/${id}/activate`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['registrations'] }),
-  })
-}
-
 export interface BaoLuuInput {
   id: number
   fromDate: string

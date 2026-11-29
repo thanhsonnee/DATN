@@ -102,6 +102,41 @@ public class RevenueRecognitionService {
     }
 
     /**
+     * Bảo lưu kéo dài hợp đồng thêm {@code soNgay} ngày nên các kỳ doanh thu CHƯA ghi nhận
+     * từ ngày bắt đầu bảo lưu trở đi cũng phải lùi theo đúng số ngày đó.
+     *
+     * <p>Kỳ đã {@code RECOGNIZED} giữ nguyên (không sửa, không xóa) vì đó là doanh thu đã
+     * vào sổ; kỳ {@code PENDING} trước ngày bảo lưu cũng không đổi. Tổng tiền các kỳ không đổi
+     * vì bảo lưu không làm thay đổi số tiền hội viên đã trả.
+     *
+     * @return số kỳ bị dời
+     */
+    @Transactional
+    public int doiLichKhiBaoLuu(Long registrationId, LocalDate tuNgay, int soNgay) {
+        if (soNgay <= 0) {
+            return 0;
+        }
+        int daDoi = 0;
+        for (RevenueSchedule rs : scheduleRepo.findByRegistrationId(registrationId)) {
+            if (rs.getStatus() != RevenueScheduleStatus.PENDING || rs.getScheduleDate().isBefore(tuNgay)) {
+                continue;
+            }
+            LocalDate cu = rs.getScheduleDate();
+            rs.setScheduleDate(cu.plusDays(soNgay));
+            String ghiChu = (rs.getNote() == null ? "" : rs.getNote() + " | ")
+                    + "Dời " + soNgay + " ngày do bảo lưu (từ " + cu + ")";
+            rs.setNote(ghiChu.length() <= 255 ? ghiChu : ghiChu.substring(0, 255));
+            rs.setUpdatedAt(OffsetDateTime.now());
+            daDoi++;
+        }
+        if (daDoi > 0) {
+            log.info("Bảo lưu hợp đồng {}: dời {} kỳ doanh thu chưa ghi nhận thêm {} ngày",
+                    registrationId, daDoi, soNgay);
+        }
+        return daDoi;
+    }
+
+    /**
      * Quét và chuyển trạng thái ghi nhận doanh thu các kỳ đến hạn (chạy mỗi đêm lúc 00:05).
      */
     @Scheduled(cron = "0 5 0 * * *")

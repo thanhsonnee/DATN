@@ -39,3 +39,8 @@ venv/
 logs/
 .DS_Store
 Thumbs.db
+
+.vercel
+
+/api-test/
+/hinh-ve-drawio/
