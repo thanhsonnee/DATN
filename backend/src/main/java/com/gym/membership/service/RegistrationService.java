@@ -2,6 +2,7 @@ package com.gym.membership.service;
 
 import com.gym.billing.domain.PaymentMethod;
 import com.gym.billing.service.BillingService;
+import com.gym.billing.service.RevenueRecognitionService;
 import com.gym.common.exception.ApiException;
 import com.gym.common.util.CodeGenerator;
 import com.gym.identity.domain.*;
@@ -47,6 +48,8 @@ public class RegistrationService {
     private final ObjectProvider<BillingService> billingServiceProvider;
     private final ObjectProvider<LeadService> leadServiceProvider;
     private final SystemSettingService settings;
+    private final RevenueRecognitionService revenueRecognition;
+    private final RegistrationAccessGuard accessGuard;
 
     // ------------------------------------------------------------- chốt mua
 
@@ -195,8 +198,8 @@ public class RegistrationService {
     /**
      * Kích hoạt hợp đồng sau khi thu đủ tiền.
      *
-     * <p>TẠM THỜI gọi trực tiếp. Khi có module thanh toán, bước này sẽ do sự kiện
-     * "khoản thu đã thành công" kích hoạt, không gọi tay nữa.
+     * <p>Chỉ được gọi từ {@code BillingService} khi hóa đơn đã thu đủ. Không có
+     * endpoint công khai nào kích hoạt trực tiếp, để không thể bỏ qua bước thu tiền.
      */
     @Transactional
     public RegistrationResponse activate(Long registrationId) {
@@ -263,6 +266,9 @@ public class RegistrationService {
 
         Registration r = require(registrationId);
 
+        // Hội viên chỉ được xin bảo lưu hợp đồng của chính mình
+        accessGuard.kiemTra(r, actorUserId);
+
         if (r.getStatus() != RegistrationStatus.ACTIVE) {
             throw ApiException.badRequest("INVALID_STATE",
                     "Chỉ hợp đồng đang hiệu lực mới được bảo lưu");
@@ -322,8 +328,8 @@ public class RegistrationService {
      * Duyệt bảo lưu.
      *
      * <p>Khi duyệt, ngày hết hạn được ĐẨY LÙI đúng số ngày bảo lưu — hội viên không
-     * mất số ngày đã trả tiền. Trong kỳ bảo lưu, hệ thống cũng dừng ghi nhận doanh thu
-     * vì phòng gym không phục vụ ngày nào.
+     * mất số ngày đã trả tiền. Các kỳ doanh thu chưa ghi nhận từ ngày bảo lưu trở đi cũng
+     * lùi theo đúng số ngày đó (kỳ đã ghi nhận giữ nguyên).
      */
     @Transactional
     public RegistrationResponse approveFreeze(Long registrationId, Long approverUserId, boolean approved,
@@ -350,6 +356,8 @@ public class RegistrationService {
         LocalDate oldEnd = r.getEndDate();
         if (oldEnd != null) {
             r.setEndDate(oldEnd.plusDays(days));
+            // Lịch doanh thu lùi theo hạn hợp đồng; kỳ đã ghi nhận giữ nguyên
+            revenueRecognition.doiLichKhiBaoLuu(r.getId(), r.getFreezeFromDate(), days);
         }
 
         // Đã tới ngày bắt đầu thì khóa luôn, chưa tới thì chờ job đêm chuyển sang FROZEN
@@ -364,6 +372,38 @@ public class RegistrationService {
                 r.getRegistrationCode(), oldEnd, r.getEndDate(), days);
 
         return RegistrationResponse.from(r);
+    }
+
+    /**
+     * Job đêm: tới ngày bảo lưu thì khóa hợp đồng (ACTIVE → FROZEN), hết bảo lưu thì mở lại
+     * (FROZEN → ACTIVE). Check-in còn chặn theo ngày bảo lưu nên không phụ thuộc hoàn toàn vào job này.
+     *
+     * @return số hợp đồng bị đổi trạng thái
+     */
+    @Transactional
+    public int capNhatTrangThaiBaoLuu() {
+        LocalDate homNay = LocalDate.now();
+        int soDoi = 0;
+        for (Registration r : registrationRepo.findByFreezeStatusInAndDeletedAtIsNull(
+                List.of(FreezeStatus.APPROVED, FreezeStatus.ACTIVE))) {
+            if (r.getFreezeFromDate() == null || r.getFreezeToDate() == null) {
+                continue;
+            }
+            if (r.getFreezeToDate().isBefore(homNay)) {
+                if (r.getStatus() == RegistrationStatus.FROZEN) {
+                    r.setStatus(RegistrationStatus.ACTIVE);
+                }
+                r.setFreezeStatus(FreezeStatus.ENDED);
+                soDoi++;
+                log.info("Hết bảo lưu {}: hợp đồng chạy lại", r.getRegistrationCode());
+            } else if (!r.getFreezeFromDate().isAfter(homNay) && r.getStatus() == RegistrationStatus.ACTIVE) {
+                r.setStatus(RegistrationStatus.FROZEN);
+                r.setFreezeStatus(FreezeStatus.ACTIVE);
+                soDoi++;
+                log.info("Tới ngày bảo lưu {}: khóa hợp đồng", r.getRegistrationCode());
+            }
+        }
+        return soDoi;
     }
 
     // ---------------------------------------------------------------- truy vấn

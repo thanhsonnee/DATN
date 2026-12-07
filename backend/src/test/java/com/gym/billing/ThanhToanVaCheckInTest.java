@@ -296,6 +296,66 @@ class ThanhToanVaCheckInTest {
                 .body("difference", comparesEqualTo(-50000f));
     }
 
+    @Test
+    @DisplayName("Chưa có ca nào từng đóng thì không có gợi ý tiền đầu ca -> 204")
+    void chuaCoCaNaoDong_khongCoGoiY() {
+        given().header(auth(tokenLeTan))
+                .when().get("/billing/cash-shifts/last-closed")
+                .then().statusCode(204);
+
+        // Ca đang MỞ chưa đóng cũng chưa tính là có số đếm
+        moCa(500_000);
+        given().header(auth(tokenLeTan))
+                .when().get("/billing/cash-shifts/last-closed")
+                .then().statusCode(204);
+    }
+
+    @Test
+    @DisplayName("Két chung: tiền đếm được cuối ca của lễ tân này là gợi ý đầu ca cho lễ tân KHÁC")
+    void tienDauCa_noiTiepCaCuaNguoiKhac() {
+        moCa(500_000);
+        thuTien(xuatHoaDon(), 4_200_000, "CASH");
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("countedCash", 4_700_000))
+                .when().post("/billing/cash-shifts/close").then().statusCode(200);
+
+        // Lễ tân thứ hai (ca sau) gọi: thấy số của ca trước, không chỉ ca của chính mình
+        dangKy("Pham Thi Lan", "0933444555");
+        doiVaiTro("0933444555", "RECEPTIONIST");
+        taoNhanVien("0933444555", "EM-030", "FRONT_DESK");
+        String tokenLeTan2 = dangNhap("0933444555");
+
+        given().header(auth(tokenLeTan2))
+                .when().get("/billing/cash-shifts/last-closed")
+                .then().statusCode(200)
+                .body("countedCash", comparesEqualTo(4700000f))
+                .body("employeeName", equalTo("Vu Thi Mai"))
+                .body("status", equalTo("CLOSED"));
+    }
+
+    @Test
+    @DisplayName("Gợi ý lấy ca đóng GẦN NHẤT; hội viên không gọi được")
+    void tienDauCa_layCaDongGanNhat() {
+        moCa(500_000);
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("countedCash", 500_000))
+                .when().post("/billing/cash-shifts/close").then().statusCode(200);
+
+        moCa(300_000);
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("countedCash", 300_000))
+                .when().post("/billing/cash-shifts/close").then().statusCode(200);
+
+        given().header(auth(tokenLeTan))
+                .when().get("/billing/cash-shifts/last-closed")
+                .then().statusCode(200)
+                .body("countedCash", comparesEqualTo(300000f));
+
+        given().header(auth(tokenHoiVien))
+                .when().get("/billing/cash-shifts/last-closed")
+                .then().statusCode(403);
+    }
+
     // ==================================================== hoàn tiền
 
     @Test
@@ -365,11 +425,13 @@ class ThanhToanVaCheckInTest {
     @Test
     @DisplayName("Chưa thanh toán thì bị chặn, nhưng lễ tân được phép cho vào có ghi nhận")
     void chuaThanhToanThiChan() {
-        // Kích hoạt hợp đồng nhưng để hóa đơn chưa trả
+        // Hợp đồng đang chạy nhưng hóa đơn chưa trả. API không còn cho kích hoạt khi
+        // chưa thu đủ tiền, nên dựng thẳng trạng thái này trong CSDL (vd. hóa đơn bị
+        // mở lại sau khi hợp đồng đã chạy) để kiểm tra riêng nhánh check-in.
         int invoiceId = xuatHoaDon();
-        given().header(auth(tokenLeTan))
-                .when().post("/registrations/" + registrationId + "/activate")
-                .then().statusCode(200);
+        jdbc.update("UPDATE registrations SET status = 'ACTIVE', activated_at = now(), "
+                  + "start_date = CURRENT_DATE, end_date = CURRENT_DATE + 90 WHERE id = ?",
+                registrationId);
 
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
                 .body(Map.of("memberId", memberId))
@@ -478,7 +540,7 @@ class ThanhToanVaCheckInTest {
     }
 
     @Test
-    @DisplayName("Quét ra rồi thì lượt vào được đóng lại")
+    @DisplayName("Checkout rồi thì lượt vào được đóng lại")
     void quetRaThiDongLuot() {
         kichHoatHopDong();
         quetVao();
@@ -489,17 +551,6 @@ class ThanhToanVaCheckInTest {
 
         given().header(auth(tokenLeTan)).when().get("/check-ins/inside")
                 .then().statusCode(200).body("size()", equalTo(0));
-    }
-
-    @Test
-    @DisplayName("Lượt bị từ chối VẪN được ghi lại để thống kê chống thất thoát")
-    void luotBiTuChoiVanGhiLai() {
-        // 3 lượt bị chặn vì chưa có hợp đồng
-        for (int i = 0; i < 3; i++) quetVaoBoQuaKetQua();
-
-        given().header(auth(tokenKeToan)).when().get("/check-ins/stats?days=1")
-                .then().statusCode(200)
-                .body("DENIED_UNPAID", equalTo(3));
     }
 
     @Test
@@ -550,11 +601,6 @@ class ThanhToanVaCheckInTest {
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
                 .body(Map.of("memberId", memberId))
                 .when().post("/check-ins").then().statusCode(200);
-    }
-
-    private void quetVaoBoQuaKetQua() {
-        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("memberId", memberId)).when().post("/check-ins");
     }
 
     private String trangThaiHopDong() {

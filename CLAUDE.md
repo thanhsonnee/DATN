@@ -25,11 +25,15 @@ lưu/đọc/xóa ảnh chân dung hội viên qua `MinioClient` (giao thức S3)
 dùng container MinIO của `docker-compose.yml` (volume `miniodata`, endpoint
 `localhost:9000`). Trên Railway, service `gym-backend` có khai báo đủ 5 biến
 `MINIO_ENDPOINT`/`MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY`/`MINIO_BUCKET`/
-`MINIO_VIRTUAL_STYLE` nhưng project Railway không có service MinIO nào —
-nghĩa là endpoint đó trỏ ra một MinIO/S3 khác bên ngoài project. **Ảnh upload
-ở local và ảnh upload trên bản deploy nằm ở hai nơi lưu trữ vật lý khác
-nhau, hoàn toàn tách biệt** — đừng giả định ảnh test ở máy dev sẽ xuất hiện
-trên production hay ngược lại).
+`MINIO_VIRTUAL_STYLE`; project Railway không có service MinIO mà dùng
+**Storage Bucket của chính Railway** (bucket `gym-private`, vùng Singapore,
+endpoint dạng `https://t3.storageapi.dev`, region `auto`) — kho tương thích S3,
+nên `MinioClient` kết nối được chỉ bằng đổi cấu hình. **Ảnh upload ở local và
+ảnh upload trên bản deploy nằm ở hai nơi lưu trữ vật lý khác nhau, hoàn toàn
+tách biệt** — đừng giả định ảnh test ở máy dev sẽ xuất hiện trên production
+hay ngược lại. Lưu ý: bản deploy Railway đã **hết thời hạn dùng thử** (trial
+expired, Postgres offline) nên hiện không chạy; mọi thứ chỉ chạy được ở local
+qua `docker compose`).
 
 ## Commands
 

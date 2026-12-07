@@ -16,7 +16,7 @@ public interface CheckInRepository extends JpaRepository<CheckIn, Long> {
 
     /**
      * Lượt ĐANG THỰC SỰ MỞ của hội viên (đã được CHO VÀO — ALLOWED/ALLOWED_OVERRIDE —
-     * và chưa quét ra) — dùng để phát hiện nghi vấn dùng chung thẻ.
+     * và chưa Checkout) — dùng để phát hiện nghi vấn dùng chung thẻ.
      *
      * <p>Cố ý lọc theo {@code result}: lượt bị TỪ CHỐI (DENIED_*) cũng có
      * {@code checkedOutAt = null} (đơn giản vì cột đó không áp dụng cho lượt không được
@@ -47,11 +47,6 @@ public interface CheckInRepository extends JpaRepository<CheckIn, Long> {
          + "  AND c.result IN (com.gym.checkin.domain.CheckInResult.ALLOWED, "
          + "                   com.gym.checkin.domain.CheckInResult.ALLOWED_OVERRIDE)")
     List<CheckIn> timLuotQuenCheckOut(@Param("truoc") OffsetDateTime truoc);
-
-    /** Thống kê hiệu quả chống thất thoát: đếm lượt bị chặn theo từng lý do. */
-    @Query("SELECT c.result, COUNT(c) FROM CheckIn c "
-         + "WHERE c.checkedInAt >= :tuNgay GROUP BY c.result")
-    List<Object[]> thongKeTheoKetQua(@Param("tuNgay") OffsetDateTime tuNgay);
 
     long countByResultAndCheckedInAtAfter(CheckInResult result, OffsetDateTime tuNgay);
 

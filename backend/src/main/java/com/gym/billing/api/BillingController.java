@@ -139,6 +139,17 @@ public class BillingController {
         return ca == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(ca);
     }
 
+    @Operation(summary = "Ca đã đóng gần nhất của quầy",
+            description = "Để gợi ý tiền đầu ca: két dùng chung nên `countedCash` của ca này "
+                        + "là số tiền đầu ca hợp lý của ca kế tiếp. Lấy ca đóng gần nhất của "
+                        + "MỌI lễ tân, không riêng người gọi. 204 nếu chưa có ca nào từng đóng.")
+    @PreAuthorize("hasAnyRole('RECEPTIONIST','ADMIN')")
+    @GetMapping("/cash-shifts/last-closed")
+    public ResponseEntity<CashShiftResponse> caDaDongGanNhat() {
+        CashShiftResponse ca = billing.caDaDongGanNhat();
+        return ca == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(ca);
+    }
+
     // ---------------------------------------------------------------- yêu cầu
 
     public record XacNhanGoiTapRequest(

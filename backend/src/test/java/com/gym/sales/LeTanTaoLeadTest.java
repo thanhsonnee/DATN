@@ -129,6 +129,28 @@ class LeTanTaoLeadTest {
                 .then().statusCode(403);
     }
 
+    @Test
+    @DisplayName("Danh sách Sale chỉ mở cho Lễ tân/Sale/Admin -> hội viên gọi bị 403, lễ tân và Sale gọi được")
+    void danhSachSale_chiMoChoLeTanSaleAdmin() {
+        String tokenHoiVien = dangKy("Hoang Van Khach", "0900000009");
+
+        given().header(auth(tokenHoiVien))
+                .when().get("/employees/sales")
+                .then().statusCode(403);
+
+        given().header(auth(tokenLeTan))
+                .when().get("/employees/sales")
+                .then().statusCode(200)
+                .body("[0].fullName", equalTo("Pham Dung Sale"));
+
+        given().header(auth(tokenSale))
+                .when().get("/employees/sales")
+                .then().statusCode(200);
+
+        given().when().get("/employees/sales")
+                .then().statusCode(401);
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================

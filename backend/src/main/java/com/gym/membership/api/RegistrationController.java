@@ -1,6 +1,7 @@
 package com.gym.membership.api;
 
 import com.gym.membership.api.dto.*;
+import com.gym.membership.service.RegistrationAccessGuard;
 import com.gym.membership.service.RegistrationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,6 +23,7 @@ import java.util.List;
 public class RegistrationController {
 
     private final RegistrationService registrationService;
+    private final RegistrationAccessGuard accessGuard;
 
     @Operation(summary = "Chốt mua gói",
             description = "Tạo hồ sơ hội viên nếu đây là lần mua đầu tiên, rồi tạo hợp đồng "
@@ -51,19 +53,11 @@ public class RegistrationController {
             description = "Hiện chưa có nơi nào trong frontend gọi API này — mọi màn hình đều "
                         + "dùng sẵn danh sách trả về từ các API khác (/me, /pending-payment...).")
     @GetMapping("/{id}")
-    public RegistrationResponse getById(@PathVariable Long id) {
+    public RegistrationResponse getById(@PathVariable Long id,
+                                        @AuthenticationPrincipal Long userId) {
+        // Hội viên chỉ xem được hợp đồng của chính mình
+        accessGuard.kiemTra(id, userId);
         return registrationService.getById(id);
-    }
-
-    @Operation(summary = "[CHƯA DÙNG] Kích hoạt hợp đồng sau khi thu đủ tiền",
-            description = "ĐÃ ĐƯỢC THAY THẾ: module thanh toán giờ tự gọi bước này bên trong "
-                        + "khi thu đủ tiền (xem POST /billing/registrations/{id}/confirm), nên "
-                        + "endpoint này không còn được frontend gọi trực tiếp nữa. Giữ lại vì "
-                        + "backend nội bộ vẫn có thể cần kích hoạt thủ công qua Swagger.")
-    @PreAuthorize("hasAnyRole('RECEPTIONIST','SALE','ADMIN','ACCOUNTANT')")
-    @PostMapping("/{id}/activate")
-    public RegistrationResponse activate(@PathVariable Long id) {
-        return registrationService.activate(id);
     }
 
     @Operation(summary = "Xin bảo lưu gói tập",

@@ -61,7 +61,7 @@ export function RegisterScreen({ navigation }: Props) {
 
           <Input label="Email (không bắt buộc)" value={form.email} onChangeText={doi('email')}
                  error={loiTruong.email} placeholder="an.nguyen@gmail.com" keyboardType="email-address"
-                 autoCapitalize="none" hint="Dùng để lấy lại mật khẩu khi quên" />
+                 autoCapitalize="none"/>
 
           <Input label="Mật khẩu" value={form.password} onChangeText={doi('password')}
                  error={loiTruong.password} secureTextEntry hint="Tối thiểu 8 ký tự" />

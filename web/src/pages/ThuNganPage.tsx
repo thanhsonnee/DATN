@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  useCaHienTai, useCongNo, useDongCa, useKhoanThu, useMoCa, useThuTien,
+  useCaDaDongGanNhat, useCaHienTai, useCongNo, useDongCa, useKhoanThu, useMoCa, useThuTien,
 } from '@/hooks/useBilling'
 import {
   useRevenueReport,
@@ -94,7 +94,7 @@ export function ThuNganPage() {
                   tab === 'CHI_PHI' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Chi phí & P&L (E5)
+                Chi phí (E5)
               </button>
             </>
           )}
@@ -195,7 +195,11 @@ function CaLamViec() {
   const moCa = useMoCa()
   const dongCa = useDongCa()
 
-  const [tienDauCa, setTienDauCa] = useState('500000')
+  // Két dùng chung: gợi ý tiền đầu ca = tiền đếm được lúc đóng ca gần nhất của quầy.
+  // null = lễ tân chưa tự sửa, ô hiện số gợi ý; gõ vào là dùng số của họ.
+  const { data: caTruoc } = useCaDaDongGanNhat(!ca)
+  const [tienDauCaTuNhap, setTienDauCa] = useState<string | null>(null)
+  const tienDauCa = tienDauCaTuNhap ?? String(caTruoc?.countedCash ?? 0)
   const [tienDemDuoc, setTienDemDuoc] = useState('')
   const [lyDoLech, setLyDoLech] = useState('')
   const [moHopThoaiDong, setMoHopThoaiDong] = useState(false)
@@ -219,6 +223,9 @@ function CaLamViec() {
           <Input
             label="Tiền mặt đầu ca"
             type="number"
+            hint={caTruoc?.countedCash != null
+              ? `Tự điền từ ca trước (${caTruoc.employeeName} đóng lúc ${ngayGio(caTruoc.closedAt)}: ${tien(caTruoc.countedCash)}). Đếm lại két và sửa nếu khác.`
+              : 'Chưa có ca nào đóng trước đó — nhập số tiền thực tế đang có trong két.'}
             value={tienDauCa}
             onChange={(e) => setTienDauCa(e.target.value)}
           />
@@ -970,7 +977,7 @@ function HopThoaiSuaLuong({
 }
 
 // =============================================================================
-// TAB 4: Chi phí & Lợi nhuận (E5 - Expenses & P&L)
+// TAB 4: Chi phí & Lợi nhuận (E5 - Expenses)
 // =============================================================================
 
 function TabChiPhiVaLoiNhuan() {

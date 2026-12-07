@@ -409,6 +409,18 @@ public class BillingService {
                 .stream().map(PaymentResponse::from).toList();
     }
 
+    /**
+     * Ca đã đóng gần nhất của cả quầy — két dùng chung nên tiền đếm được cuối ca này
+     * chính là tiền đầu ca của ca kế tiếp, bất kể ai mở. Trả {@code null} nếu chưa
+     * có ca nào từng đóng.
+     */
+    @Transactional(readOnly = true)
+    public CashShiftResponse caDaDongGanNhat() {
+        return shiftRepo.findFirstByClosedAtIsNotNullOrderByClosedAtDescIdDesc()
+                .map(CashShiftResponse::from)
+                .orElse(null);
+    }
+
     /** Ca đang mở của người đang đăng nhập. Trả {@code null} nếu chưa mở ca nào. */
     @Transactional(readOnly = true)
     public CashShiftResponse caHienTai(Long actorUserId) {

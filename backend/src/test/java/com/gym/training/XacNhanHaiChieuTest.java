@@ -370,8 +370,9 @@ class XacNhanHaiChieuTest {
                 .when().post("/registrations")
                 .then().statusCode(201).extract().path("id");
 
-        given().header(auth(tokenLeTan))
-                .when().post("/registrations/" + id + "/activate")
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("method", "BANK_TRANSFER"))
+                .when().post("/billing/registrations/" + id + "/confirm")
                 .then().statusCode(200);
         return id;
     }

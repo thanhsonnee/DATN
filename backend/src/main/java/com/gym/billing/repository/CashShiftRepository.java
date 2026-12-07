@@ -16,6 +16,9 @@ public interface CashShiftRepository extends JpaRepository<CashShift, Long> {
 
     List<CashShift> findByStatusOrderByOpenedAtDesc(CashShiftStatus status);
 
+    /** Ca đã đóng gần nhất của CẢ quầy (két chung), bất kể ai mở. */
+    Optional<CashShift> findFirstByClosedAtIsNotNullOrderByClosedAtDescIdDesc();
+
     /** Dùng cho dashboard Admin: ca đang mở, ca lệch quỹ. */
     long countByStatus(CashShiftStatus status);
 }

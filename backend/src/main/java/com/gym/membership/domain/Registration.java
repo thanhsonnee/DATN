@@ -148,4 +148,16 @@ public class Registration extends BaseEntity {
     public boolean allowsCheckIn() {
         return status == RegistrationStatus.ACTIVE;
     }
+
+    /**
+     * Ngày {@code ngay} có nằm trong một kỳ bảo lưu đã duyệt không.
+     *
+     * <p>Xét theo NGÀY chứ không chỉ theo {@code status}: trạng thái FROZEN do job đêm
+     * đặt nên có thể trễ tới một ngày, trong khi hội viên không được tập trong kỳ bảo lưu.
+     */
+    public boolean dangTrongKyBaoLuu(LocalDate ngay) {
+        return (freezeStatus == FreezeStatus.APPROVED || freezeStatus == FreezeStatus.ACTIVE)
+                && freezeFromDate != null && freezeToDate != null
+                && !ngay.isBefore(freezeFromDate) && !ngay.isAfter(freezeToDate);
+    }
 }
