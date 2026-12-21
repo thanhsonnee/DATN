@@ -48,3 +48,4 @@ Thumbs.db
 # Tài liệu thiết kế DB cũ — đã chuyển ra ngoài repo.
 # Có dấu / đầu để chỉ khớp db/ ở gốc, KHÔNG khớp backend/src/main/resources/db/migration/
 /db/
+/backend/schema_tong_hop.sql
