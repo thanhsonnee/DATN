@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
 import type {
+  AdminCheckInReport,
   AdminDashboard,
   EmployeeAccount,
   EmployeeSummary,
   EmployeeRole,
-  EmploymentType,
   ResetPasswordResult,
   TrainerLevel,
 } from '@/api/types-cde'
@@ -34,7 +34,6 @@ export function useCreateEmployeeAccount() {
       role: EmployeeRole
       position?: string
       level?: TrainerLevel
-      employmentType?: EmploymentType
       baseSalary?: number
       startDate?: string
     }) => api.post<EmployeeAccount>('/admin/employees', body),
@@ -72,5 +71,14 @@ export function useResetPassword() {
   return useMutation({
     mutationFn: (phone: string) =>
       api.post<ResetPasswordResult>('/admin/employees/reset-mat-khau', { phone }),
+  })
+}
+
+/** Báo cáo check-in theo khoảng ngày (YYYY-MM-DD): số lượt vào/bị từ chối + chi tiết lượt bị từ chối. */
+export function useBaoCaoCheckIn(from: string, to: string) {
+  return useQuery({
+    queryKey: ['admin', 'check-in-report', from, to],
+    queryFn: () => api.get<AdminCheckInReport>(`/admin/check-ins?from=${from}&to=${to}`),
+    enabled: !!from && !!to && from <= to,
   })
 }

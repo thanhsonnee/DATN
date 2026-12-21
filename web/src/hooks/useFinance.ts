@@ -8,11 +8,12 @@ import type {
   ExpenseCategory,
   ProfitLossReport,
   PaymentMethod,
-  DailyRevenue,
+  PaymentLine,
+  CaDoiSoat,
 } from '@/api/types-cde'
 
 // =============================================================================
-// E3: Doanh thu dồn tích (Revenue Recognition)
+// E3: Doanh thu theo tháng
 // =============================================================================
 
 export function useRevenueReport(month: number, year: number) {
@@ -127,7 +128,6 @@ export function useCreateExpense() {
       amount: number
       spentAt: string
       paymentMethod: PaymentMethod
-      receiptUrl?: string
       note?: string
     }) => api.post<Expense>('/finance/expenses', body),
     onSuccess: () => {
@@ -150,7 +150,6 @@ export function useUpdateExpense() {
       amount: number
       spentAt: string
       paymentMethod: PaymentMethod
-      receiptUrl?: string
       note?: string
     }) => api.put<Expense>(`/finance/expenses/${id}`, body),
     onSuccess: () => {
@@ -180,24 +179,56 @@ export function useProfitLossReport(month: number, year: number) {
 }
 
 // =============================================================================
-// E6: Đối soát doanh thu theo ngày — minh bạch dòng tiền Lễ tân ↔ Kế toán
+// E6: Đối soát tiền theo ca — Kế toán xác nhận đã nhận đủ tiền của từng ca lễ tân
 // =============================================================================
 
-/** `date` dạng YYYY-MM-DD, bỏ trống = hôm nay. */
-export function useDailyRevenue(date?: string) {
+/**
+ * Ca đã đóng. `date` (YYYY-MM-DD) = chỉ ca đóng trong ngày đó; `unconfirmedOnly` =
+ * chỉ ca chưa xác nhận. Cả hai trống = backend mặc định hôm nay.
+ */
+export function useCaDoiSoat(date: string | null, unconfirmedOnly: boolean) {
+  const params = new URLSearchParams()
+  if (date) params.set('date', date)
+  if (unconfirmedOnly) params.set('unconfirmedOnly', 'true')
   return useQuery({
-    queryKey: ['finance', 'daily-revenue', date ?? null],
-    queryFn: () => api.get<DailyRevenue>(`/finance/daily-revenue${date ? `?date=${date}` : ''}`),
+    queryKey: ['finance', 'cash-shifts', date, unconfirmedOnly],
+    queryFn: () => api.get<CaDoiSoat[]>(`/finance/cash-shifts?${params}`),
   })
 }
 
-/** Kế toán/Admin xác nhận gộp 1 lần cho cả ngày — không duyệt từng dòng. */
-export function useConfirmDailyRevenue() {
+/** Từng khoản thu của một ca — chỉ tải khi mở rộng dòng. */
+export function useKhoanThuCuaCa(shiftId: number | null) {
+  return useQuery({
+    queryKey: ['finance', 'cash-shifts', shiftId, 'payments'],
+    queryFn: () => api.get<PaymentLine[]>(`/finance/cash-shifts/${shiftId}/payments`),
+    enabled: shiftId != null,
+  })
+}
+
+/**
+ * Kế toán ghi nhận nhận tiền của ca. Bỏ trống `receivedAmount` = nhận đủ phần còn lại;
+ * nhận thiếu thì gửi số thực nhận kèm `reason` (bắt buộc khi còn thiếu).
+ */
+export function useXacNhanCa() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (date: string) => api.post<DailyRevenue>(`/finance/daily-revenue/${date}/confirm`),
-    onSuccess: (_, date) => {
-      qc.invalidateQueries({ queryKey: ['finance', 'daily-revenue', date] })
-    },
+    mutationFn: ({ shiftId, receivedAmount, reason }: {
+      shiftId: number
+      receivedAmount?: number
+      reason?: string
+    }) => api.post<CaDoiSoat>(
+      `/finance/cash-shifts/${shiftId}/confirm`,
+      receivedAmount == null ? undefined : { receivedAmount, reason },
+    ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['finance', 'cash-shifts'] }),
+  })
+}
+
+/** Hủy lần nhận tiền gần nhất (bấm nhầm / nhập sai). */
+export function useHuyXacNhanCa() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (shiftId: number) => api.post<CaDoiSoat>(`/finance/cash-shifts/${shiftId}/unconfirm`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['finance', 'cash-shifts'] }),
   })
 }

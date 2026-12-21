@@ -120,9 +120,7 @@ function HopThoaiGoiTap({ open, goi, onClose }: {
   const [sessionCount, setSessionCount] = useState(goi?.sessionCount ? String(goi.sessionCount) : '')
   const [price, setPrice] = useState(goi ? String(goi.price) : '')
   const [includesTrainer, setIncludesTrainer] = useState(goi?.includesTrainer ?? false)
-  const [ptValueRatio, setPtValueRatio] = useState(goi?.ptValueRatio != null ? String(goi.ptValueRatio) : '')
   const [maxFreezeDays, setMaxFreezeDays] = useState(goi ? String(goi.maxFreezeDays) : '0')
-  const [isRefundable, setIsRefundable] = useState(goi?.isRefundable ?? false)
   const [description, setDescription] = useState(goi?.description ?? '')
   const [displayOrder, setDisplayOrder] = useState(goi ? String(goi.displayOrder) : '0')
   const [status, setStatus] = useState<MembershipSellStatus>(goi?.status ?? 'ACTIVE')
@@ -141,9 +139,7 @@ function HopThoaiGoiTap({ open, goi, onClose }: {
       sessionCount: sessionCount ? Number(sessionCount) : null,
       price: Number(price),
       includesTrainer,
-      ptValueRatio: ptValueRatio ? Number(ptValueRatio) : null,
       maxFreezeDays: Number(maxFreezeDays || 0),
-      isRefundable,
       description: description.trim() || null,
       displayOrder: Number(displayOrder || 0),
     }
@@ -197,12 +193,6 @@ function HopThoaiGoiTap({ open, goi, onClose }: {
           )}
         </div>
 
-        {packageType === 'HYBRID' && (
-          <Input label="Tỷ lệ giá trị PT (0–1) *" type="number" min={0} max={1} step={0.01}
-                 value={ptValueRatio} onChange={(e) => setPtValueRatio(e.target.value)}
-                 hint="Phần giá trị thuộc về PT, dùng để chia doanh thu — vd. 0.7" required />
-        )}
-
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Input label="Bảo lưu tối đa (ngày)" type="number" min={0} value={maxFreezeDays}
                  onChange={(e) => setMaxFreezeDays(e.target.value)} hint="0 = không áp dụng" />
@@ -215,11 +205,6 @@ function HopThoaiGoiTap({ open, goi, onClose }: {
             <input type="checkbox" checked={includesTrainer}
                    onChange={(e) => setIncludesTrainer(e.target.checked)} />
             Có PT kèm theo
-          </label>
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" checked={isRefundable}
-                   onChange={(e) => setIsRefundable(e.target.checked)} />
-            Cho phép hoàn tiền
           </label>
         </div>
 

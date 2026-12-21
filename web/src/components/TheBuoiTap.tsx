@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardBody } from '@/components/ui/Card'
-import { ngayGio, tenLoaiBuoiTap, tenTrangThaiBuoiTap } from '@/lib/format-cde'
+import { ngayGio, tenTrangThaiBuoiTap } from '@/lib/format-cde'
 import type { PtSession, SessionStatus } from '@/api/types-cde'
 
 function toneFor(status: SessionStatus) {
@@ -30,7 +30,7 @@ export function TheBuoiTap({ buoi, doiTac, actions }: {
           <div>
             <p className="font-medium text-slate-900">{ngayGio(buoi.scheduledStart)}</p>
             <p className="mt-0.5 text-sm text-slate-500">
-              {doiTac} · {tenLoaiBuoiTap(buoi.sessionType)}
+              {doiTac}
               {buoi.roomName && ` · ${buoi.roomName}`}
             </p>
           </div>
@@ -56,8 +56,8 @@ export function TheBuoiTap({ buoi, doiTac, actions }: {
         )}
         {buoi.cancelReason && (
           <p className="text-sm text-slate-600">
-            Hủy bởi {buoi.cancelledBy === 'MEMBER' ? 'hội viên' : 'huấn luyện viên'}
-            {buoi.isLateCancel && ' (hủy muộn, mất buổi)'} — {buoi.cancelReason}
+            Hủy bởi {buoi.cancelledBy === 'MEMBER' ? 'hội viên' : buoi.cancelledBy === 'SYSTEM' ? 'quản trị viên' : 'huấn luyện viên'}
+            {' '}— {buoi.cancelReason}
           </p>
         )}
         {buoi.noShowBy && (

@@ -24,8 +24,6 @@ export function tonesForRegistration(status: string): Tone {
     case 'ACTIVE': return 'green'
     case 'PENDING_PAYMENT': return 'amber'
     case 'FROZEN': return 'blue'
-    case 'CANCELLED':
-    case 'REFUNDED': return 'red'
     default: return 'gray'
   }
 }

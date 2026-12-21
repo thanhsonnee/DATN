@@ -20,6 +20,7 @@ import { QuanLyPhanHoiPage } from '@/pages/QuanLyPhanHoiPage'
 import { DanhGiaCuaToiPage } from '@/pages/DanhGiaCuaToiPage'
 import { TuCheckInPage } from '@/pages/TuCheckInPage'
 import { AdminDashboardPage } from '@/pages/AdminDashboardPage'
+import { BaoCaoCheckInPage } from '@/pages/BaoCaoCheckInPage'
 import { QuanLyNhanVienPage } from '@/pages/QuanLyNhanVienPage'
 import { QuanLyGoiTapPage } from '@/pages/QuanLyGoiTapPage'
 
@@ -78,6 +79,8 @@ export default function App() {
                         ['SALE', 'RECEPTIONIST', 'ACCOUNTANT', 'ADMIN'])} />
         <Route path="/quan-tri"
                element={canQuyen(<AdminDashboardPage />, ['ADMIN'])} />
+        <Route path="/quan-tri/check-in"
+               element={canQuyen(<BaoCaoCheckInPage />, ['ADMIN'])} />
         <Route path="/quan-tri/nhan-vien"
                element={canQuyen(<QuanLyNhanVienPage />, ['ADMIN'])} />
         <Route path="/quan-tri/goi-tap"

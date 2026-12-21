@@ -23,6 +23,7 @@ const MENU: MucMenu[] = [
   { to: '/thu-ngan', nhan: 'Thu ngân', vaiTro: ['RECEPTIONIST', 'ACCOUNTANT', 'ADMIN'] },
   { to: '/quan-ly', nhan: 'Hợp đồng', vaiTro: ['SALE', 'RECEPTIONIST', 'ACCOUNTANT', 'ADMIN'] },
   { to: '/quan-tri', nhan: 'Dashboard', vaiTro: ['ADMIN'] },
+  { to: '/quan-tri/check-in', nhan: 'Báo cáo check-in', vaiTro: ['ADMIN'] },
   { to: '/quan-tri/nhan-vien', nhan: 'Nhân viên', vaiTro: ['ADMIN'] },
   { to: '/quan-tri/goi-tap', nhan: 'Gói tập', vaiTro: ['ADMIN'] },
 ]

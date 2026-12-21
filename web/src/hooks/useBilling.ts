@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
-import type { CashShift, Invoice, Payment, PaymentMethod } from '@/api/types-cde'
+import type { CashShift, Invoice, Payment, PaymentMethod, TienDauCa } from '@/api/types-cde'
 import type { Registration } from '@/api/types'
 
 export function useCongNo() {
@@ -36,13 +36,13 @@ export function useCaHienTai(enabled = true) {
 }
 
 /**
- * Ca đã đóng gần nhất của cả quầy (két chung) — dùng để gợi ý tiền đầu ca.
- * Trả về null nếu chưa có ca nào từng đóng.
+ * Tiền đầu ca do HỆ THỐNG tính (nối tiếp ca trước, hoặc 0 nếu kế toán đã nhận tiền).
+ * Chỉ để hiển thị — lễ tân không nhập được, backend tự tính lại lúc mở ca.
  */
-export function useCaDaDongGanNhat(enabled = true) {
+export function useTienDauCa(enabled = true) {
   return useQuery({
-    queryKey: ['cash-shift', 'last-closed'],
-    queryFn: () => api.get<CashShift | null>('/billing/cash-shifts/last-closed'),
+    queryKey: ['cash-shift', 'opening-balance'],
+    queryFn: () => api.get<TienDauCa>('/billing/cash-shifts/opening-balance'),
     enabled,
   })
 }
@@ -96,21 +96,10 @@ export function useThuTien() {
   })
 }
 
-export function useHoanTien() {
-  const lamMoi = useLamMoiBilling()
-  return useMutation({
-    mutationFn: ({ paymentId, amount, reason }: {
-      paymentId: number; amount: number; reason: string
-    }) => api.post<Payment>(`/billing/payments/${paymentId}/refund`, { amount, reason }),
-    onSuccess: lamMoi,
-  })
-}
-
 export function useMoCa() {
   const lamMoi = useLamMoiBilling()
   return useMutation({
-    mutationFn: (openingBalance: number) =>
-      api.post<CashShift>('/billing/cash-shifts/open', { openingBalance }),
+    mutationFn: () => api.post<CashShift>('/billing/cash-shifts/open'),
     onSuccess: lamMoi,
   })
 }

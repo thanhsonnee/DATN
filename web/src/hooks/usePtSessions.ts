@@ -89,9 +89,9 @@ export function useHoiVienXacNhan() {
 export function useHuyBuoi() {
   const lamMoi = useLamMoi()
   return useMutation({
-    mutationFn: ({ id, cancelledBy, reason }: {
-      id: number; cancelledBy: 'MEMBER' | 'TRAINER'; reason: string
-    }) => api.post<PtSession>(`/pt-sessions/${id}/cancel`, { cancelledBy, reason }),
+    // Bên hủy do backend suy ra từ tài khoản đăng nhập, không gửi từ client
+    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
+      api.post<PtSession>(`/pt-sessions/${id}/cancel`, { reason }),
     onSuccess: lamMoi,
   })
 }
