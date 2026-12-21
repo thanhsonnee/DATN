@@ -55,8 +55,6 @@ const TEN_TRANG_THAI_HD: Record<string, string> = {
   ACTIVE: 'Đang hoạt động',
   FROZEN: 'Đang bảo lưu',
   COMPLETED: 'Đã hoàn thành',
-  CANCELLED: 'Đã hủy',
-  REFUNDED: 'Đã hoàn tiền',
 };
 export const tenTrangThaiHopDong = (t: string) => TEN_TRANG_THAI_HD[t] ?? t;
 
@@ -66,7 +64,6 @@ const TEN_TRANG_THAI_BAO_LUU: Record<string, string> = {
   REJECTED: 'Bị từ chối',
   ACTIVE: 'Đang bảo lưu',
   ENDED: 'Đã kết thúc',
-  CANCELLED: 'Đã hủy',
 };
 export const tenTrangThaiBaoLuu = (t: string) => TEN_TRANG_THAI_BAO_LUU[t] ?? t;
 
@@ -80,29 +77,16 @@ const TEN_TRANG_THAI_BUOI: Record<string, string> = {
 };
 export const tenTrangThaiBuoi = (t: string) => TEN_TRANG_THAI_BUOI[t] ?? t;
 
-const TEN_LOAI_BUOI_TAP: Record<string, string> = {
-  PAID_PT: 'Buổi có trả phí',
-  COMPLIMENTARY: 'Hỗ trợ miễn phí',
-  TRIAL: 'Tập thử',
-  ORIENTATION: 'Hướng dẫn làm quen',
-  MAKEUP: 'Tập bù',
-  ASSESSMENT: 'Đo chỉ số',
-};
-export const tenLoaiBuoiTap = (t: string) => TEN_LOAI_BUOI_TAP[t] ?? t;
-
 const TEN_BUT_TOAN: Record<string, string> = {
   GRANT: 'Cấp buổi',
   CONSUME: 'Trừ buổi',
-  REFUND: 'Hoàn buổi',
   EXPIRE: 'Hết hạn thu hồi',
-  ADJUST: 'Điều chỉnh tay',
 };
 export const tenButToan = (t: string) => TEN_BUT_TOAN[t] ?? t;
 
 const TEN_NGUON_BUT_TOAN: Record<string, string> = {
   REGISTRATION: 'Từ hợp đồng',
   PT_SESSION: 'Từ buổi tập',
-  MANUAL: 'Nhập tay',
   EXPIRY_JOB: 'Job hết hạn',
 };
 export const tenNguonButToan = (t: string) => TEN_NGUON_BUT_TOAN[t] ?? t;

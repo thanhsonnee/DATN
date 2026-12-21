@@ -110,7 +110,7 @@ export function BuoiTapScreen() {
           <Button
             variant="danger" loading={huyBuoi.isPending}
             onPress={() => huyBuoiId && huyBuoi.mutate(
-              { id: huyBuoiId, cancelledBy: 'MEMBER', reason: lyDoHuy },
+              { id: huyBuoiId, reason: lyDoHuy },
               { onSuccess: () => { setHuyBuoiId(null); setLyDoHuy(''); } },
             )}
           >

@@ -78,12 +78,15 @@ export function LichDayScreen() {
     if (b.status === 'SCHEDULED') {
       return (
         <>
-          <Button
-            variant="secondary"
-            onPress={() => vangMat.mutate({ id: b.id, noShowBy: 'MEMBER', note: 'Hội viên không đến' })}
-          >
-            Hội viên vắng
-          </Button>
+          {/* Chỉ ghi nhận vắng mặt sau khi buổi đã kết thúc (backend cũng kiểm tra) */}
+          {new Date(b.scheduledEnd) <= new Date() && (
+            <Button
+              variant="secondary"
+              onPress={() => vangMat.mutate({ id: b.id, noShowBy: 'MEMBER', note: 'Hội viên không đến' })}
+            >
+              Hội viên vắng
+            </Button>
+          )}
           {!b.trainerConfirmedAt ? (
             <Button loading={xacNhan.isPending} onPress={() => xacNhan.mutate(b.id)}>Đã dạy xong</Button>
           ) : (

@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Badge, type Tone } from '@/components/ui/Badge';
 import { Card, CardBody } from '@/components/ui/Card';
-import { ngayGio, tenLoaiBuoiTap, tenTrangThaiBuoi } from '@/lib/format';
+import { ngayGio, tenTrangThaiBuoi } from '@/lib/format';
 import { colors, spacing } from '@/lib/theme';
 import type { PtSession, SessionStatus } from '@/api/types';
 
@@ -31,7 +31,7 @@ export function TheBuoiTap({ buoi, doiTac, actions }: {
           <View style={{ flex: 1 }}>
             <Text style={styles.time}>{ngayGio(buoi.scheduledStart)}</Text>
             <Text style={styles.meta}>
-              {doiTac} · {tenLoaiBuoiTap(buoi.sessionType)}{buoi.roomName ? ` · ${buoi.roomName}` : ''}
+              {doiTac}{buoi.roomName ? ` · ${buoi.roomName}` : ''}
             </Text>
           </View>
           <Badge tone={toneFor(buoi.status)}>{tenTrangThaiBuoi(buoi.status)}</Badge>
@@ -52,8 +52,8 @@ export function TheBuoiTap({ buoi, doiTac, actions }: {
 
         {buoi.cancelReason && (
           <Text style={styles.mutedText}>
-            Hủy bởi {buoi.cancelledBy === 'MEMBER' ? 'hội viên' : 'huấn luyện viên'}
-            {buoi.isLateCancel ? ' (hủy muộn, mất buổi)' : ''} — {buoi.cancelReason}
+            Hủy bởi {buoi.cancelledBy === 'MEMBER' ? 'hội viên' : buoi.cancelledBy === 'SYSTEM' ? 'quản trị viên' : 'huấn luyện viên'}
+            {' '}— {buoi.cancelReason}
           </Text>
         )}
 
