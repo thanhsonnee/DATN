@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  useCaDaDongGanNhat, useCaHienTai, useCongNo, useDongCa, useKhoanThu, useMoCa, useThuTien,
+  useCaHienTai, useCongNo, useDongCa, useKhoanThu, useMoCa, useThuTien, useTienDauCa,
 } from '@/hooks/useBilling'
 import {
   useRevenueReport,
   usePayrollRuns, usePayrollDetail, useCalculatePayroll, useUpdatePayrollItem, useApprovePayroll, usePayPayroll,
   useExpenses, useCreateExpense, useUpdateExpense, useDeleteExpense, useProfitLossReport,
-  useDailyRevenue, useConfirmDailyRevenue,
+  useCaDoiSoat, useKhoanThuCuaCa, useXacNhanCa, useHuyXacNhanCa,
 } from '@/hooks/useFinance'
 import { ChoThanhToan } from '@/components/ChoThanhToan'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
@@ -20,7 +20,7 @@ import { ApiError } from '@/api/client'
 import { tien } from '@/lib/format'
 import { ngayGio, tenHinhThucThanhToan, tenTrangThaiHoaDon } from '@/lib/format-cde'
 import { useAuth } from '@/stores/auth'
-import type { PaymentMethod, ExpenseCategory, Expense, PayrollRun } from '@/api/types-cde'
+import type { PaymentMethod, ExpenseCategory, Expense, PayrollRun, CaDoiSoat } from '@/api/types-cde'
 
 type TabType = 'THU_NGAN' | 'DOI_SOAT' | 'DOANH_THU' | 'BANG_LUONG' | 'CHI_PHI'
 
@@ -39,14 +39,14 @@ export function ThuNganPage() {
   const xemDuocQuayThuNgan = user?.role === 'RECEPTIONIST' || user?.role === 'ADMIN'
   const xemDuocSoKeToan = user?.role === 'ACCOUNTANT' || user?.role === 'ADMIN'
 
-  const [tab, setTab] = useState<TabType>(xemDuocQuayThuNgan ? 'THU_NGAN' : 'DOANH_THU')
+  const [tab, setTab] = useState<TabType>(xemDuocQuayThuNgan ? 'THU_NGAN' : 'DOI_SOAT')
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Tài chính & Thu ngân</h1>
-          <p className="text-sm text-slate-500">Quản lý dòng tiền, doanh thu dồn tích, bảng lương và chi phí</p>
+          <p className="text-sm text-slate-500">Quản lý dòng tiền, doanh thu, bảng lương và chi phí</p>
         </div>
 
         {/* Tab Navigation */}
@@ -61,24 +61,24 @@ export function ThuNganPage() {
               Quầy thu ngân (E1-E2)
             </button>
           )}
-          {/* E6 — minh bạch dòng tiền giữa Lễ tân/Sale và Kế toán, cả 3 role đều xem được */}
-          <button
-            onClick={() => setTab('DOI_SOAT')}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              tab === 'DOI_SOAT' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Đối soát thu tiền (E6)
-          </button>
           {xemDuocSoKeToan && (
             <>
+              {/* E6 — Kế toán đối soát và xác nhận đã nhận đủ tiền của từng ca lễ tân */}
+              <button
+                onClick={() => setTab('DOI_SOAT')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  tab === 'DOI_SOAT' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Đối soát ca (E6)
+              </button>
               <button
                 onClick={() => setTab('DOANH_THU')}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   tab === 'DOANH_THU' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Doanh thu dồn tích (E3)
+                Doanh thu (E3)
               </button>
               <button
                 onClick={() => setTab('BANG_LUONG')}
@@ -102,8 +102,8 @@ export function ThuNganPage() {
       </div>
 
       {xemDuocQuayThuNgan && tab === 'THU_NGAN' && <TabThuNgan />}
-      {tab === 'DOI_SOAT' && <TabDoiSoatThuTien />}
-      {xemDuocSoKeToan && tab === 'DOANH_THU' && <TabDoanhThuDonTich />}
+      {xemDuocSoKeToan && tab === 'DOI_SOAT' && <TabDoiSoatCa />}
+      {xemDuocSoKeToan && tab === 'DOANH_THU' && <TabDoanhThu />}
       {xemDuocSoKeToan && tab === 'BANG_LUONG' && <TabBangLuong />}
       {xemDuocSoKeToan && tab === 'CHI_PHI' && <TabChiPhiVaLoiNhuan />}
     </div>
@@ -195,11 +195,9 @@ function CaLamViec() {
   const moCa = useMoCa()
   const dongCa = useDongCa()
 
-  // Két dùng chung: gợi ý tiền đầu ca = tiền đếm được lúc đóng ca gần nhất của quầy.
-  // null = lễ tân chưa tự sửa, ô hiện số gợi ý; gõ vào là dùng số của họ.
-  const { data: caTruoc } = useCaDaDongGanNhat(!ca)
-  const [tienDauCaTuNhap, setTienDauCa] = useState<string | null>(null)
-  const tienDauCa = tienDauCaTuNhap ?? String(caTruoc?.countedCash ?? 0)
+  // Tiền đầu ca do hệ thống tính (nối tiếp ca trước, hoặc 0 khi kế toán đã nhận tiền).
+  // Chỉ hiển thị để lễ tân biết, không cho nhập: tự khai số đầu ca là cách che thất thoát.
+  const { data: dauCa } = useTienDauCa(!ca)
   const [tienDemDuoc, setTienDemDuoc] = useState('')
   const [lyDoLech, setLyDoLech] = useState('')
   const [moHopThoaiDong, setMoHopThoaiDong] = useState(false)
@@ -220,17 +218,22 @@ function CaLamViec() {
             Phải mở ca trước khi thu tiền mặt. Không có ca thì khoản thu sẽ nằm ngoài
             mọi lần đối soát.
           </Alert>
-          <Input
-            label="Tiền mặt đầu ca"
-            type="number"
-            hint={caTruoc?.countedCash != null
-              ? `Tự điền từ ca trước (${caTruoc.employeeName} đóng lúc ${ngayGio(caTruoc.closedAt)}: ${tien(caTruoc.countedCash)}). Đếm lại két và sửa nếu khác.`
-              : 'Chưa có ca nào đóng trước đó — nhập số tiền thực tế đang có trong két.'}
-            value={tienDauCa}
-            onChange={(e) => setTienDauCa(e.target.value)}
-          />
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="text-xs text-slate-500">Tiền đầu ca (hệ thống tính)</div>
+            <div className="text-lg font-semibold text-slate-900">
+              {dauCa ? tien(dauCa.openingBalance) : '—'}
+            </div>
+            <div className="mt-1 text-xs text-slate-500">
+              {dauCa?.source === 'NOI_TIEP_CA_TRUOC' &&
+                'Nối tiếp số tiền đếm được lúc đóng ca gần nhất, vì tiền vẫn còn ở quầy.'}
+              {dauCa?.source === 'KE_TOAN_DA_NHAN' &&
+                'Kế toán đã xác nhận nhận tiền của ca gần nhất nên quầy bắt đầu từ 0.'}
+              {dauCa?.source === 'CA_DAU_TIEN' &&
+                'Chưa có ca nào đóng trước đó nên quầy bắt đầu từ 0.'}
+            </div>
+          </div>
           {moCa.error instanceof ApiError && <Alert tone="error">{moCa.error.message}</Alert>}
-          <Button loading={moCa.isPending} onClick={() => moCa.mutate(Number(tienDauCa))}>
+          <Button loading={moCa.isPending} onClick={() => moCa.mutate()}>
             Mở ca
           </Button>
         </CardBody>
@@ -391,7 +394,7 @@ function HopThoaiThuTien({
             onChange={(e) => setHinhThuc(e.target.value as PaymentMethod)}
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
-            {(['CASH', 'VIETQR', 'BANK_TRANSFER', 'CARD_POS', 'E_WALLET'] as PaymentMethod[])
+            {(['CASH', 'BANK_TRANSFER', 'CARD_POS', 'E_WALLET'] as PaymentMethod[])
               .map((m) => <option key={m} value={m}>{tenHinhThucThanhToan(m)}</option>)}
           </select>
         </div>
@@ -426,7 +429,7 @@ function HopThoaiThuTien({
 }
 
 // =============================================================================
-// TAB E6: Đối soát doanh thu theo ngày — minh bạch dòng tiền Lễ tân ↔ Kế toán
+// TAB E6: Đối soát ca — Kế toán xác nhận đã nhận đủ tiền của từng ca lễ tân
 // =============================================================================
 
 function ngayHomNayISO(): string {
@@ -436,124 +439,490 @@ function ngayHomNayISO(): string {
   return `${d.getFullYear()}-${mm}-${dd}`
 }
 
-function TabDoiSoatThuTien() {
-  const { user } = useAuth()
-  const coTheXacNhan = user?.role === 'ACCOUNTANT' || user?.role === 'ADMIN'
-
+function TabDoiSoatCa() {
   const [date, setDate] = useState(ngayHomNayISO())
-  const { data: dt, isLoading } = useDailyRevenue(date)
-  const xacNhan = useConfirmDailyRevenue()
+  const [chiChuaNhanDu, setChiChuaNhanDu] = useState(false)
+  const [dangMoChiTiet, setDangMoChiTiet] = useState<number | null>(null)
+  const [dangMoLyDo, setDangMoLyDo] = useState<number | null>(null)
+  const [caNhanTien, setCaNhanTien] = useState<CaDoiSoat | null>(null)
+
+  // "Chỉ ca chưa nhận đủ" xem xuyên mọi ngày — để Kế toán không bỏ sót ca cũ.
+  const { data: dsCa, isLoading } = useCaDoiSoat(chiChuaNhanDu ? null : date, chiChuaNhanDu)
+  const xacNhan = useXacNhanCa()
+  const huy = useHuyXacNhanCa()
+
+  const tongThu = dsCa?.reduce((t, c) => t + c.totalCollected, 0) ?? 0
+  const daNhan = dsCa?.reduce((t, c) => t + c.totalReceived, 0) ?? 0
+  const chuaNhan = dsCa?.reduce((t, c) => t + c.outstanding, 0) ?? 0
+  const soCaChuaXacNhan = dsCa?.filter((c) => c.receiptStatus === 'UNCONFIRMED').length ?? 0
+  const soCaThieu = dsCa?.filter((c) => c.receiptStatus === 'SHORT').length ?? 0
+  const soCaDu = dsCa?.filter((c) => c.receiptStatus === 'FULL').length ?? 0
+
+  // Doanh thu gộp theo gói tập (qua mọi ca đang hiển thị)
+  const theoGoi = new Map<string, { amount: number; count: number }>()
+  dsCa?.forEach((c) => c.byPackage.forEach((g) => {
+    const cu = theoGoi.get(g.packageName) ?? { amount: 0, count: 0 }
+    theoGoi.set(g.packageName, { amount: cu.amount + g.amount, count: cu.count + g.count })
+  }))
+
+  const nhanDu = (ca: CaDoiSoat) => {
+    const dongY = window.confirm(
+      `Xác nhận ĐÃ NHẬN ĐỦ ${tien(ca.outstanding)} từ ${ca.employeeName} ` +
+      `(ca ${ngayGio(ca.openedAt)} → ${ngayGio(ca.closedAt)})?\n\n` +
+      'Chỉ bấm khi bạn đã nhận đủ tiền, gồm cả tiền mặt lẫn các khoản chuyển khoản/thẻ. ' +
+      'Nhận thiếu thì bấm "Nhận thiếu" để ghi số thiếu và lý do.'
+    )
+    if (dongY) xacNhan.mutate({ shiftId: ca.shiftId })
+  }
+
+  const huyLanNhan = (ca: CaDoiSoat) => {
+    if (window.confirm(`Hủy lần nhận tiền gần nhất của ca #${ca.shiftId} (${ca.employeeName})?`)) {
+      huy.mutate(ca.shiftId)
+    }
+  }
+
+  const loi = xacNhan.error ?? huy.error
 
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader
-          title="Đối soát doanh thu theo ngày"
-          subtitle="Mọi hình thức thanh toán (tiền mặt, chuyển khoản...) — không riêng tiền mặt trong két"
+          title="Đối soát tiền theo ca"
+          subtitle="Lễ tân đóng ca thì tiền thu của ca hiện ở đây. Nhận đủ tiền thì bấm xác nhận; nhận thiếu thì ghi số thiếu và lý do."
         />
         <CardBody className="space-y-4">
-          <Input label="Chọn ngày" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Input
+              label="Ca đóng trong ngày"
+              type="date"
+              value={date}
+              disabled={chiChuaNhanDu}
+              onChange={(e) => setDate(e.target.value)}
+            />
+            <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={chiChuaNhanDu}
+                onChange={(e) => setChiChuaNhanDu(e.target.checked)}
+              />
+              Chỉ ca chưa nhận đủ (mọi ngày)
+            </label>
+          </div>
 
-          {isLoading || !dt ? (
+          {isLoading || !dsCa ? (
             <Spinner />
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* 1) Tổng doanh thu các ca: từ gói tập nào, ca của lễ tân nào */}
+              <Card>
+                <CardBody>
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                    <div>
+                      <span className="text-xs font-semibold uppercase text-slate-500">Tổng doanh thu các ca</span>
+                      <p className="mt-2 text-2xl font-bold text-slate-900">{tien(tongThu)}</p>
+                      <p className="mt-1 text-xs text-slate-400">{dsCa.length} ca đã đóng</p>
+                    </div>
+                    <div>
+                      <span className="text-xs font-semibold uppercase text-slate-500">Từ các gói tập</span>
+                      {theoGoi.size === 0 ? (
+                        <p className="mt-2 text-sm text-slate-400">Chưa có khoản thu</p>
+                      ) : (
+                        <ul className="mt-2 space-y-1 text-sm">
+                          {[...theoGoi.entries()].map(([ten, g]) => (
+                            <li key={ten} className="flex justify-between gap-4">
+                              <span className="text-slate-600">{ten} ({g.count})</span>
+                              <span className="font-medium text-slate-800">{tien(g.amount)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-xs font-semibold uppercase text-slate-500">Từ ca của lễ tân</span>
+                      {dsCa.length === 0 ? (
+                        <p className="mt-2 text-sm text-slate-400">Chưa có ca nào</p>
+                      ) : (
+                        <ul className="mt-2 space-y-1 text-sm">
+                          {dsCa.map((c) => (
+                            <li key={c.shiftId} className="flex justify-between gap-4">
+                              <span className="text-slate-600">
+                                {c.employeeName}
+                                <span className="text-xs text-slate-400"> · ca #{c.shiftId}</span>
+                              </span>
+                              <span className="font-medium text-slate-800">{tien(c.totalCollected)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </CardBody>
+              </Card>
+
+              {/* 2) + 3) Kế toán đã nhận / chưa nhận được */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Card>
                   <CardBody>
-                    <span className="text-xs font-semibold uppercase text-slate-500">Tổng thu trong ngày</span>
-                    <p className="mt-2 text-2xl font-bold text-slate-900">{tien(dt.totalAmount)}</p>
+                    <span className="text-xs font-semibold uppercase text-slate-500">Đã nhận được</span>
+                    <p className="mt-2 text-2xl font-bold text-emerald-700">{tien(daNhan)}</p>
+                    <p className="mt-1 text-xs text-slate-400">{soCaDu} ca đã nhận đủ</p>
                   </CardBody>
                 </Card>
                 <Card>
                   <CardBody>
-                    <span className="text-xs font-semibold uppercase text-slate-500">Đã xác nhận</span>
-                    <p className="mt-2 text-2xl font-bold text-emerald-700">{tien(dt.confirmedAmount)}</p>
-                  </CardBody>
-                </Card>
-                <Card>
-                  <CardBody>
-                    <span className="text-xs font-semibold uppercase text-slate-500">Còn chưa xác nhận</span>
-                    <p className={`mt-2 text-2xl font-bold ${dt.pendingAmount > 0 ? 'text-red-600' : 'text-slate-400'}`}>
-                      {tien(dt.pendingAmount)}
+                    <span className="text-xs font-semibold uppercase text-slate-500">Chưa nhận được</span>
+                    <p className={`mt-2 text-2xl font-bold ${chuaNhan > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                      {tien(chuaNhan)}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {soCaChuaXacNhan} ca chưa xác nhận · {soCaThieu} ca nhận thiếu
                     </p>
                   </CardBody>
                 </Card>
               </div>
 
-              {xacNhan.error instanceof ApiError && <Alert tone="error">{xacNhan.error.message}</Alert>}
+              {loi instanceof ApiError && <Alert tone="error">{loi.message}</Alert>}
 
-              {dt.lines.length === 0 ? (
-                <EmptyState title="Chưa có khoản thu/hoàn tiền nào trong ngày này" />
-              ) : dt.daXacNhanDuDoanhThuTrongNgay ? (
-                <Alert tone="success">Đã xác nhận đủ toàn bộ doanh thu ngày {date}.</Alert>
-              ) : coTheXacNhan ? (
-                <div className="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
-                  <p className="text-sm text-amber-800">
-                    Còn <b>{tien(dt.pendingAmount)}</b> chưa được xác nhận — kiểm tra đủ danh sách bên dưới rồi bấm xác nhận.
-                  </p>
-                  <Button loading={xacNhan.isPending} onClick={() => xacNhan.mutate(date)}>
-                    ✓ Xác nhận đã nhận đủ
-                  </Button>
-                </div>
+              {dsCa.length === 0 ? (
+                <EmptyState
+                  title={chiChuaNhanDu ? 'Không còn ca nào chưa nhận đủ' : 'Không có ca nào đóng trong ngày này'}
+                />
               ) : (
-                <Alert tone="info">
-                  Còn <b>{tien(dt.pendingAmount)}</b> chưa được Kế toán xác nhận.
-                </Alert>
-              )}
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs uppercase text-slate-500">
-                    <tr>
-                      <th className="px-5 py-3">Hợp đồng / Hóa đơn</th>
-                      <th className="px-5 py-3">Hội viên</th>
-                      <th className="px-5 py-3">Hình thức</th>
-                      <th className="px-5 py-3 text-right">Số tiền</th>
-                      <th className="px-5 py-3">Người thu</th>
-                      <th className="px-5 py-3">Thời điểm</th>
-                      <th className="px-5 py-3">Trạng thái</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {dt.lines.map((l) => (
-                      <tr key={l.id} className="hover:bg-slate-50">
-                        <td className="px-5 py-3">
-                          <div className="font-mono text-xs text-slate-700">{l.registrationCode}</div>
-                          <div className="font-mono text-[11px] text-slate-400">{l.invoiceNo}</div>
-                        </td>
-                        <td className="px-5 py-3 font-medium text-slate-800">{l.memberName}</td>
-                        <td className="px-5 py-3 text-xs text-slate-600">{tenHinhThucThanhToan(l.method)}</td>
-                        <td className={`px-5 py-3 text-right font-bold ${l.amount < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
-                          {l.amount < 0 ? '' : '+'}{tien(l.amount)}
-                        </td>
-                        <td className="px-5 py-3 text-xs text-slate-500">{l.receivedByName ?? '—'}</td>
-                        <td className="px-5 py-3 text-xs text-slate-500">{ngayGio(l.paidAt)}</td>
-                        <td className="px-5 py-3">
-                          {l.daXacNhan ? (
-                            <Badge tone="green">Đã xác nhận</Badge>
-                          ) : (
-                            <Badge tone="amber">Chưa xác nhận</Badge>
-                          )}
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="px-5 py-3">Lễ tân</th>
+                        <th className="px-5 py-3">Ca làm việc</th>
+                        <th className="px-5 py-3">Thu theo gói tập</th>
+                        <th className="px-5 py-3">Thu theo hình thức</th>
+                        <th className="px-5 py-3 text-right">Tổng thu</th>
+                        <th className="px-5 py-3">Đối soát két</th>
+                        <th className="px-5 py-3">Trạng thái</th>
+                        <th className="px-5 py-3"></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {dsCa.map((ca) => (
+                        <DongCaDoiSoat
+                          key={ca.shiftId}
+                          ca={ca}
+                          moChiTiet={dangMoChiTiet === ca.shiftId}
+                          moLyDo={dangMoLyDo === ca.shiftId}
+                          onToggleChiTiet={() => setDangMoChiTiet(dangMoChiTiet === ca.shiftId ? null : ca.shiftId)}
+                          onToggleLyDo={() => setDangMoLyDo(dangMoLyDo === ca.shiftId ? null : ca.shiftId)}
+                          onNhanDu={() => nhanDu(ca)}
+                          onNhanThieu={() => setCaNhanTien(ca)}
+                          onHuy={() => huyLanNhan(ca)}
+                          dangXuLy={
+                            (xacNhan.isPending && xacNhan.variables?.shiftId === ca.shiftId) ||
+                            (huy.isPending && huy.variables === ca.shiftId)
+                          }
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </>
           )}
         </CardBody>
       </Card>
+
+      <HopThoaiNhanTien ca={caNhanTien} onClose={() => setCaNhanTien(null)} />
     </div>
   )
 }
 
+/**
+ * Hộp thoại Kế toán nhận tiền của ca — giống hộp thoại thu tiền gói tập của lễ tân: nhập số
+ * thực nhận (mặc định là đủ). Nhận đủ thì không cần lý do; nhận thiếu thì hệ thống tính số
+ * thiếu và bắt buộc ghi lý do.
+ */
+function HopThoaiNhanTien({ ca, onClose }: { ca: CaDoiSoat | null; onClose: () => void }) {
+  const xacNhan = useXacNhanCa()
+  const [soTien, setSoTien] = useState('')
+  const [lyDo, setLyDo] = useState('')
+
+  // Mỗi lần mở cho một ca: điền sẵn số còn phải nhận, xóa lý do cũ
+  useEffect(() => {
+    if (ca) {
+      setSoTien(String(ca.outstanding))
+      setLyDo('')
+      xacNhan.reset()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ca?.shiftId, ca?.outstanding])
+
+  if (!ca) return <Modal open={false} title="" onClose={onClose}>{null}</Modal>
+
+  const nhan = Number(soTien)
+  const soHopLe = soTien !== '' && Number.isFinite(nhan) && nhan > 0 && nhan <= ca.outstanding
+  const thieu = soHopLe ? ca.outstanding - nhan : 0
+  const canLyDo = thieu > 0
+
+  const gui = () => {
+    xacNhan.mutate(
+      { shiftId: ca.shiftId, receivedAmount: nhan, reason: canLyDo ? lyDo.trim() : undefined },
+      { onSuccess: onClose },
+    )
+  }
+
+  return (
+    <Modal open title={`Nhận tiền ca #${ca.shiftId} — ${ca.employeeName}`} onClose={onClose}>
+      <div className="space-y-4">
+        <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm">
+          <div className="flex justify-between"><span>Lễ tân đã thu trong ca</span><b>{tien(ca.totalCollected)}</b></div>
+          {ca.totalReceived > 0 && (
+            <div className="flex justify-between"><span>Đã nhận trước đó</span><b>{tien(ca.totalReceived)}</b></div>
+          )}
+          <div className="flex justify-between"><span>Còn phải nhận</span><b className="text-amber-700">{tien(ca.outstanding)}</b></div>
+        </div>
+
+        <Input
+          label="Số tiền thực nhận"
+          type="number"
+          value={soTien}
+          autoFocus
+          onChange={(e) => setSoTien(e.target.value)}
+        />
+
+        {soTien !== '' && !soHopLe && (
+          <Alert tone="error">Số tiền phải lớn hơn 0 và không vượt quá {tien(ca.outstanding)}.</Alert>
+        )}
+
+        {soHopLe && (canLyDo ? (
+          <>
+            <Alert tone="error">Nhận thiếu <b>{tien(thieu)}</b> — bắt buộc ghi lý do.</Alert>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Lý do nhận thiếu</label>
+              <textarea
+                value={lyDo}
+                maxLength={255}
+                rows={3}
+                onChange={(e) => setLyDo(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+              />
+            </div>
+          </>
+        ) : (
+          <Alert tone="success">Nhận đủ — không còn thiếu.</Alert>
+        ))}
+
+        {xacNhan.error instanceof ApiError && <Alert tone="error">{xacNhan.error.message}</Alert>}
+
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Hủy</Button>
+          <Button
+            onClick={gui}
+            loading={xacNhan.isPending}
+            disabled={!soHopLe || (canLyDo && lyDo.trim() === '')}
+          >
+            Xác nhận
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function DongCaDoiSoat({
+  ca, moChiTiet, moLyDo, onToggleChiTiet, onToggleLyDo, onNhanDu, onNhanThieu, onHuy, dangXuLy,
+}: {
+  ca: CaDoiSoat
+  moChiTiet: boolean
+  moLyDo: boolean
+  onToggleChiTiet: () => void
+  onToggleLyDo: () => void
+  onNhanDu: () => void
+  onNhanThieu: () => void
+  onHuy: () => void
+  dangXuLy: boolean
+}) {
+  const soLyDo = ca.receipts.filter((r) => r.reason).length
+
+  return (
+    <>
+      <tr className="hover:bg-slate-50">
+        <td className="px-5 py-3">
+          <div className="font-medium text-slate-800">{ca.employeeName}</div>
+          <div className="font-mono text-xs text-slate-400">{ca.employeeCode}</div>
+        </td>
+        <td className="px-5 py-3 text-xs text-slate-600">
+          <div>Mở: {ngayGio(ca.openedAt)}</div>
+          <div>Đóng: {ngayGio(ca.closedAt)}</div>
+          <div className="font-mono text-[11px] text-slate-400">Ca #{ca.shiftId}</div>
+        </td>
+        <td className="px-5 py-3">
+          {ca.byPackage.length === 0 ? (
+            <span className="text-xs text-slate-400">Không thu khoản nào</span>
+          ) : (
+            <ul className="space-y-0.5 text-xs">
+              {ca.byPackage.map((g) => (
+                <li key={g.packageName} className="flex justify-between gap-4">
+                  <span className="text-slate-600">{g.packageName} ({g.count})</span>
+                  <span className="font-medium text-slate-800">{tien(g.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </td>
+        <td className="px-5 py-3">
+          {ca.byMethod.length === 0 ? (
+            <span className="text-xs text-slate-400">—</span>
+          ) : (
+            <ul className="space-y-0.5 text-xs">
+              {ca.byMethod.map((m) => (
+                <li key={m.method} className="flex justify-between gap-4">
+                  <span className="text-slate-600">{tenHinhThucThanhToan(m.method)} ({m.count})</span>
+                  <span className="font-medium text-slate-800">{tien(m.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </td>
+        <td className="px-5 py-3 text-right font-bold text-emerald-700">{tien(ca.totalCollected)}</td>
+        <td className="px-5 py-3 text-xs">
+          {ca.shiftStatus === 'DISCREPANCY' ? (
+            <>
+              <Badge tone="red">Lệch {tien(ca.difference ?? 0)}</Badge>
+              {ca.differenceReason && (
+                <div className="mt-1 max-w-[16rem] text-slate-500">Lý do: {ca.differenceReason}</div>
+              )}
+            </>
+          ) : (
+            <Badge tone="green">Khớp sổ</Badge>
+          )}
+          <div className="mt-1 text-slate-400">Đếm được: {tien(ca.countedCash ?? 0)}</div>
+        </td>
+        <td className="px-5 py-3">
+          {ca.receiptStatus === 'FULL' ? (
+            <>
+              <Badge tone="green">Đã nhận đủ</Badge>
+              <div className="mt-1 text-xs text-slate-500">
+                {ca.confirmedByName} · {ngayGio(ca.confirmedAt)}
+              </div>
+            </>
+          ) : ca.receiptStatus === 'SHORT' ? (
+            <>
+              <Badge tone="red">Nhận thiếu {tien(ca.outstanding)}</Badge>
+              <div className="mt-1 text-xs text-slate-500">
+                Đã nhận {tien(ca.totalReceived)} / {tien(ca.totalCollected)}
+              </div>
+            </>
+          ) : (
+            <Badge tone="amber">Chưa xác nhận</Badge>
+          )}
+        </td>
+        <td className="whitespace-nowrap px-5 py-3 text-right">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button onClick={onToggleChiTiet} className="text-xs font-semibold text-slate-600 hover:text-slate-900">
+              {moChiTiet ? 'Ẩn chi tiết' : 'Chi tiết'}
+            </button>
+            {soLyDo > 0 && (
+              <button onClick={onToggleLyDo} className="text-xs font-semibold text-red-600 hover:text-red-800">
+                {moLyDo ? 'Ẩn lý do' : `Lý do (${soLyDo})`}
+              </button>
+            )}
+            {ca.receiptStatus === 'UNCONFIRMED' && (
+              <>
+                <Button loading={dangXuLy} onClick={onNhanDu}>✓ Nhận đủ</Button>
+                <Button variant="secondary" disabled={dangXuLy} onClick={onNhanThieu}>Nhận thiếu</Button>
+              </>
+            )}
+            {ca.receiptStatus === 'SHORT' && (
+              <Button loading={dangXuLy} onClick={onNhanThieu}>Nhận bổ sung</Button>
+            )}
+            {ca.receiptStatus !== 'UNCONFIRMED' && (
+              <Button variant="secondary" disabled={dangXuLy} onClick={onHuy}>Hủy lần nhận gần nhất</Button>
+            )}
+          </div>
+        </td>
+      </tr>
+      {moLyDo && (
+        <tr>
+          <td colSpan={8} className="bg-red-50/50 px-5 py-3">
+            <p className="mb-2 text-xs font-semibold uppercase text-slate-500">
+              Các lần nhận tiền của ca #{ca.shiftId}
+            </p>
+            <ul className="space-y-1.5 text-xs">
+              {ca.receipts.map((r) => (
+                <li key={r.id} className="rounded border border-slate-200 bg-white px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
+                    <span>{ngayGio(r.receivedAt)}</span>
+                    <span>{r.receivedByName} nhận <b className="text-slate-800">{tien(r.amount)}</b></span>
+                    {r.outstandingAfter > 0 ? (
+                      <Badge tone="red">Còn thiếu {tien(r.outstandingAfter)}</Badge>
+                    ) : (
+                      <Badge tone="green">Đủ</Badge>
+                    )}
+                  </div>
+                  {r.reason && <p className="mt-1 text-slate-700"><b>Lý do:</b> {r.reason}</p>}
+                </li>
+              ))}
+            </ul>
+          </td>
+        </tr>
+      )}
+      {moChiTiet && (
+        <tr>
+          <td colSpan={8} className="bg-slate-50 px-5 py-3">
+            <ChiTietKhoanThuCa shiftId={ca.shiftId} />
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+function ChiTietKhoanThuCa({ shiftId }: { shiftId: number }) {
+  const { data: khoanThu, isLoading } = useKhoanThuCuaCa(shiftId)
+
+  if (isLoading || !khoanThu) return <Spinner />
+  if (khoanThu.length === 0) {
+    return <p className="text-xs text-slate-500">Lễ tân không thu khoản nào trong ca này.</p>
+  }
+
+  return (
+    <table className="w-full text-xs">
+      <thead className="text-left uppercase text-slate-500">
+        <tr>
+          <th className="px-3 py-2">Mã thu</th>
+          <th className="px-3 py-2">Hợp đồng / Hóa đơn</th>
+          <th className="px-3 py-2">Gói tập</th>
+          <th className="px-3 py-2">Hội viên</th>
+          <th className="px-3 py-2">Hình thức</th>
+          <th className="px-3 py-2 text-right">Số tiền</th>
+          <th className="px-3 py-2">Thời điểm</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-200">
+        {khoanThu.map((l) => (
+          <tr key={l.id}>
+            <td className="px-3 py-2 font-mono">{l.paymentNo}</td>
+            <td className="px-3 py-2">
+              <div className="font-mono text-slate-700">{l.registrationCode}</div>
+              <div className="font-mono text-[11px] text-slate-400">{l.invoiceNo}</div>
+            </td>
+            <td className="px-3 py-2 text-slate-700">{l.packageName}</td>
+            <td className="px-3 py-2 font-medium text-slate-800">{l.memberName}</td>
+            <td className="px-3 py-2 text-slate-600">{tenHinhThucThanhToan(l.method)}</td>
+            <td className={`px-3 py-2 text-right font-bold ${l.amount < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+              {l.amount < 0 ? '' : '+'}{tien(l.amount)}
+            </td>
+            <td className="px-3 py-2 text-slate-500">{ngayGio(l.paidAt)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 // =============================================================================
-// TAB 2: Doanh thu dồn tích (E3 - Revenue Recognition)
+// TAB 2: Doanh thu theo tháng (E3)
 // =============================================================================
 
-function TabDoanhThuDonTich() {
+function TabDoanhThu() {
   const today = new Date()
   const [month, setMonth] = useState(today.getMonth() + 1)
   const [year, setYear] = useState(today.getFullYear())
@@ -561,6 +930,8 @@ function TabDoanhThuDonTich() {
   const { data: report, isLoading } = useRevenueReport(month, year)
 
   if (isLoading) return <Spinner />
+
+  const theoPhuongThuc = Object.entries(report?.revenueByMethod ?? {})
 
   return (
     <div className="space-y-6">
@@ -587,73 +958,45 @@ function TabDoanhThuDonTich() {
         </select>
       </div>
 
-      {/* Thẻ chỉ số tổng quan E3 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Card>
-          <CardBody>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Thực thu trong tháng (Cash-Basis)
-            </p>
-            <p className="mt-2 text-2xl font-bold text-emerald-700">
-              {tien(report?.totalCashCollected ?? 0)}
-            </p>
-            <p className="mt-1 text-xs text-slate-400">Dòng tiền thu thực tế từ hội viên</p>
-          </CardBody>
-        </Card>
+      <Card>
+        <CardBody>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Doanh thu tháng {month}/{year}
+          </p>
+          <p className="mt-2 text-2xl font-bold text-emerald-700">
+            {tien(report?.totalRevenue ?? 0)}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Tổng các khoản đã thu trong tháng (mọi hình thức). Gói tập thu tiền tháng nào được tính trọn vào tháng đó.
+          </p>
+        </CardBody>
+      </Card>
 
-        <Card>
-          <CardBody>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Doanh thu dồn tích (Accrual-Basis)
-            </p>
-            <p className="mt-2 text-2xl font-bold text-blue-700">
-              {tien(report?.totalAccrualRecognized ?? 0)}
-            </p>
-            <p className="mt-1 text-xs text-slate-400">Doanh thu phân bổ được ghi nhận trong kỳ</p>
-          </CardBody>
-        </Card>
-      </div>
-
-      {/* Danh sách lịch phân bổ doanh thu */}
       <Card>
         <CardHeader
-          title="Lịch phân bổ doanh thu trong tháng"
-          subtitle="Tự động sinh đều theo thời hạn hợp đồng khi kích hoạt"
-          action={<Badge tone="blue">{report?.schedules?.length ?? 0} khoản ghi nhận</Badge>}
+          title="Doanh thu theo phương thức thanh toán"
+          subtitle="Phân rã tổng doanh thu của tháng"
+          action={<Badge tone="blue">{theoPhuongThuc.length} phương thức</Badge>}
         />
         <CardBody className="p-0">
-          {!report?.schedules || report.schedules.length === 0 ? (
-            <EmptyState title="Chưa có lịch phân bổ doanh thu nào trong tháng này" />
+          {theoPhuongThuc.length === 0 ? (
+            <EmptyState title="Chưa có khoản thu nào trong tháng này" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="px-5 py-3">Mã HĐ</th>
-                    <th className="px-5 py-3">Hội viên</th>
-                    <th className="px-5 py-3">Ngày phân bổ</th>
-                    <th className="px-5 py-3 text-right">Số tiền kỳ này</th>
-                    <th className="px-5 py-3">Phương pháp</th>
-                    <th className="px-5 py-3">Trạng thái</th>
-                    <th className="px-5 py-3">Ghi chú</th>
+                    <th className="px-5 py-3">Phương thức</th>
+                    <th className="px-5 py-3 text-right">Số tiền</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {report.schedules.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50">
-                      <td className="px-5 py-3 font-mono text-xs font-semibold text-slate-700">{s.registrationCode}</td>
-                      <td className="px-5 py-3 font-medium text-slate-800">{s.memberName}</td>
-                      <td className="px-5 py-3 text-slate-600">{s.scheduleDate}</td>
-                      <td className="px-5 py-3 text-right font-semibold text-blue-700">{tien(s.amount)}</td>
-                      <td className="px-5 py-3">
-                        <Badge tone="gray">{s.recognitionMethod}</Badge>
+                  {theoPhuongThuc.map(([phuongThuc, soTien]) => (
+                    <tr key={phuongThuc} className="hover:bg-slate-50">
+                      <td className="px-5 py-3 font-medium text-slate-800">
+                        {tenHinhThucThanhToan(phuongThuc)}
                       </td>
-                      <td className="px-5 py-3">
-                        <Badge tone={s.status === 'RECOGNIZED' ? 'green' : 'amber'}>
-                          {s.status === 'RECOGNIZED' ? 'Đã ghi nhận' : 'Chờ đến hạn'}
-                        </Badge>
-                      </td>
-                      <td className="px-5 py-3 text-xs text-slate-500">{s.note}</td>
+                      <td className="px-5 py-3 text-right font-semibold text-emerald-700">{tien(soTien)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1026,9 +1369,9 @@ function TabChiPhiVaLoiNhuan() {
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <Card>
           <CardBody>
-            <span className="text-xs font-semibold uppercase text-slate-500">1. Tổng Doanh thu thực</span>
-            <p className="mt-2 text-2xl font-bold text-emerald-700">{tien(pnl?.cashRevenue ?? 0)}</p>
-            <p className="mt-1 text-xs text-slate-400">Doanh thu dồn tích: {tien(pnl?.accrualRevenue ?? 0)}</p>
+            <span className="text-xs font-semibold uppercase text-slate-500">1. Tổng doanh thu</span>
+            <p className="mt-2 text-2xl font-bold text-emerald-700">{tien(pnl?.revenue ?? 0)}</p>
+            <p className="mt-1 text-xs text-slate-400">Các khoản đã thu trong kỳ</p>
           </CardBody>
         </Card>
 
@@ -1051,11 +1394,11 @@ function TabChiPhiVaLoiNhuan() {
         <Card>
           <CardBody>
             <span className="text-xs font-semibold uppercase text-slate-500">4. Lợi nhuận ròng (P&L)</span>
-            <p className={`mt-2 text-2xl font-bold ${(pnl?.netProfitCashBasis ?? 0) >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-              {tien(pnl?.netProfitCashBasis ?? 0)}
+            <p className={`mt-2 text-2xl font-bold ${(pnl?.netProfit ?? 0) >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+              {tien(pnl?.netProfit ?? 0)}
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              {(pnl?.netProfitCashBasis ?? 0) >= 0 ? 'Lãi ròng' : 'Thâm hụt / Lỗ'}
+              {(pnl?.netProfit ?? 0) >= 0 ? 'Lãi ròng' : 'Thâm hụt / Lỗ'}
             </p>
           </CardBody>
         </Card>

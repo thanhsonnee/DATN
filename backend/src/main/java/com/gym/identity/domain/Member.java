@@ -34,10 +34,6 @@ public class Member extends BaseEntity {
     @Column(length = 30)
     private MemberSource source;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "referred_by")
-    private Member referredBy;
-
     /** Bệnh nền, chấn thương. PT và chatbot dùng để loại bài tập chống chỉ định. */
     @Column(name = "health_note", columnDefinition = "text")
     private String healthNote;
@@ -45,10 +41,6 @@ public class Member extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(length = 30)
     private MemberGoal goal;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private MemberStatus status = MemberStatus.ACTIVE;
 
     @Column(name = "last_visit_at")
     private OffsetDateTime lastVisitAt;

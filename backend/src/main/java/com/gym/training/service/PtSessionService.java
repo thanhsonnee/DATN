@@ -10,7 +10,6 @@ import com.gym.membership.domain.Registration;
 import com.gym.membership.domain.RegistrationStatus;
 import com.gym.membership.repository.RegistrationRepository;
 import com.gym.membership.service.RegistrationAccessGuard;
-import com.gym.settings.service.SystemSettingService;
 import com.gym.training.domain.*;
 import com.gym.training.api.dto.PtSessionResponse;
 import com.gym.training.repository.PtSessionRepository;
@@ -19,7 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -55,7 +53,6 @@ public class PtSessionService {
     private final EmployeeRepository employeeRepo;
     private final UserRepository userRepo;
     private final SessionCreditLedgerService soCai;
-    private final SystemSettingService settings;
     private final RegistrationAccessGuard accessGuard;
 
     // ------------------------------------------------------------- đặt lịch
@@ -70,7 +67,7 @@ public class PtSessionService {
     @Transactional
     public PtSessionResponse datLich(Long actorUserId, Long registrationId, Long trainerId,
                              OffsetDateTime batDau, OffsetDateTime ketThuc,
-                             SessionType loaiBuoi, String phongTap) {
+                             String phongTap) {
 
         Registration hopDong = registrationRepo.findById(registrationId)
                 .filter(r -> r.getDeletedAt() == null)
@@ -97,10 +94,6 @@ public class PtSessionService {
             throw ApiException.badRequest("NOT_A_TRAINER",
                     "Nhân viên được chọn không phải huấn luyện viên");
         }
-        if (trainer.getStatus() != EmployeeStatus.ACTIVE) {
-            throw ApiException.badRequest("TRAINER_UNAVAILABLE",
-                    "Huấn luyện viên hiện không nhận lịch");
-        }
 
         // Chỉ chặn nếu trùng giờ với buổi ĐÃ CHỐT (SCHEDULED) — biết chắc sẽ không
         // bao giờ duyệt được nên từ chối ngay, đỡ hội viên chờ rồi mới biết. Trùng
@@ -113,8 +106,7 @@ public class PtSessionService {
         }
 
         // Báo sớm nếu hết buổi, nhưng CHƯA trừ — chỉ trừ khi buổi hoàn thành
-        SessionType loai = loaiBuoi == null ? SessionType.PAID_PT : loaiBuoi;
-        if (loai == SessionType.PAID_PT && soCai.soDuHienTai(registrationId) <= 0) {
+        if (soCai.soDuHienTai(registrationId) <= 0) {
             throw ApiException.conflict("NO_CREDIT_LEFT",
                     "Bạn đã dùng hết số buổi trong gói này");
         }
@@ -123,7 +115,6 @@ public class PtSessionService {
         s.setMember(hopDong.getMember());
         s.setTrainer(trainer);
         s.setRegistration(hopDong);
-        s.setSessionType(loai);
         s.setScheduledStart(batDau);
         s.setScheduledEnd(ketThuc);
         s.setRoomName(phongTap);
@@ -241,14 +232,10 @@ public class PtSessionService {
         s.setStatus(SessionStatus.COMPLETED);
         s.setAutoConfirmed(tuDuyet);
 
-        // Chỉ buổi có trả phí mới trừ buổi. Buổi hỗ trợ miễn phí trừ 0 buổi của
-        // hội viên nhưng huấn luyện viên VẪN được tính công ở bảng lương.
-        if (s.truBuoiCuaHoiVien()) {
-            soCai.truBuoi(s.getRegistration(), s.getId());
-        }
+        soCai.truBuoi(s.getRegistration(), s.getId());
 
-        log.info("Buổi #{} hoàn thành ({}), loại {}", s.getId(),
-                tuDuyet ? "hệ thống tự duyệt" : "đủ hai xác nhận", s.getSessionType());
+        log.info("Buổi #{} hoàn thành ({})", s.getId(),
+                tuDuyet ? "hệ thống tự duyệt" : "đủ hai xác nhận");
         return s;
     }
 
@@ -276,40 +263,45 @@ public class PtSessionService {
     // ------------------------------------------------------------ hủy, vắng
 
     /**
-     * Hủy buổi tập.
+     * Hủy buổi tập — chỉ hủy được <b>trước giờ hẹn bắt đầu</b>, tức là buổi chưa diễn ra.
+     * Buổi đã qua giờ hẹn mà không ai đến thì ghi nhận là vắng mặt, không phải hủy
+     * (xem {@link #danhDauVangMat}).
      *
-     * <p>Hủy trước giờ hẹn đủ xa thì buổi được hoàn lại vào sổ cái. Hủy sát giờ
-     * thì mất buổi — vì huấn luyện viên đã giữ chỗ và không kịp xếp lịch khác.
+     * <p>Người hủy phải là hội viên hoặc huấn luyện viên của chính buổi này (hoặc
+     * quản trị viên). Bên hủy được suy ra từ tài khoản đăng nhập, không tin client khai.
+     *
+     * <p>Hủy không đụng tới sổ cái vì buổi chỉ bị trừ khi hoàn thành, nên hội viên
+     * không mất buổi dù ai hủy.
      */
     @Transactional
-    public PtSessionResponse huyBuoi(Long sessionId, ActorSide benHuy, String lyDo) {
+    public PtSessionResponse huyBuoi(Long sessionId, Long actorUserId, String lyDo) {
         PtSession s = require(sessionId);
+        ActorSide benHuy = xacDinhBenHuy(s, actorUserId);
 
         if (s.getStatus() != SessionStatus.PENDING_TRAINER
                 && s.getStatus() != SessionStatus.SCHEDULED) {
             throw ApiException.badRequest("INVALID_STATE",
                     "Buổi tập đang ở trạng thái " + s.getStatus() + ", không hủy được");
         }
-
-        int gioHuyMuon = settings.getInt("pt.cancel.min-hours-before", 4);
-        long gioConLai = Duration.between(OffsetDateTime.now(), s.getScheduledStart()).toHours();
-        boolean huyMuon = gioConLai < gioHuyMuon;
+        if (!OffsetDateTime.now().isBefore(s.getScheduledStart())) {
+            throw ApiException.badRequest("SESSION_ALREADY_STARTED",
+                    "Buổi tập đã tới giờ bắt đầu, không hủy được nữa. "
+                            + "Nếu không ai đến thì ghi nhận vắng mặt sau khi buổi kết thúc");
+        }
 
         s.setStatus(SessionStatus.CANCELLED);
         s.setCancelledBy(benHuy);
         s.setCancelledAt(OffsetDateTime.now());
         s.setCancelReason(lyDo);
-        // Huấn luyện viên hủy thì không bao giờ tính là hủy muộn — lỗi không
-        // thuộc về hội viên nên không được lấy buổi của họ
-        s.setIsLateCancel(huyMuon && benHuy == ActorSide.MEMBER);
 
-        log.info("Hủy buổi #{} bởi {}, còn {} giờ tới giờ hẹn, hủy muộn={}",
-                sessionId, benHuy, gioConLai, s.getIsLateCancel());
+        log.info("Hủy buổi #{} bởi {}", sessionId, benHuy);
         return PtSessionResponse.from(s);
     }
 
     /**
-     * Đánh dấu vắng mặt.
+     * Đánh dấu vắng mặt — chỉ ghi nhận được <b>sau khi buổi đã kết thúc</b> (qua giờ
+     * kết thúc dự kiến) mà một bên không đến. Buổi chưa diễn ra thì phải hủy, không
+     * phải vắng mặt (xem {@link #huyBuoi}).
      *
      * <p>Hội viên vắng thì mất buổi. Huấn luyện viên vắng thì hội viên không mất
      * gì — buổi vẫn còn nguyên trong sổ cái để đặt lại.
@@ -318,6 +310,12 @@ public class PtSessionService {
     public PtSessionResponse danhDauVangMat(Long sessionId, ActorSide benVang, String ghiChu) {
         PtSession s = require(sessionId);
         phaiOTrangThai(s, SessionStatus.SCHEDULED);
+
+        if (OffsetDateTime.now().isBefore(s.getScheduledEnd())) {
+            throw ApiException.badRequest("SESSION_NOT_ENDED",
+                    "Buổi tập chưa kết thúc nên chưa ghi nhận vắng mặt được. "
+                            + "Nếu buổi sẽ không diễn ra thì hãy hủy buổi");
+        }
 
         if (benVang != ActorSide.MEMBER && benVang != ActorSide.TRAINER) {
             throw ApiException.badRequest("INVALID_ACTOR",
@@ -329,7 +327,7 @@ public class PtSessionService {
         s.setNote(ghiChu);
 
         // Hội viên vắng: buổi coi như đã tiêu. Huấn luyện viên vắng: giữ nguyên buổi.
-        if (benVang == ActorSide.MEMBER && s.truBuoiCuaHoiVien()) {
+        if (benVang == ActorSide.MEMBER) {
             soCai.truBuoi(s.getRegistration(), s.getId());
         }
 
@@ -375,7 +373,7 @@ public class PtSessionService {
             throw ApiException.badRequest("INVALID_TIME", "Giờ kết thúc phải sau giờ bắt đầu");
         }
         return employeeRepo.findByDepartmentAndDeletedAtIsNull(Department.TRAINING).stream()
-                .filter(e -> e.getStatus() == EmployeeStatus.ACTIVE && e.getLevel() != null)
+                .filter(e -> e.getLevel() != null)
                 .filter(e -> !trungLichDaChot(e.getId(), batDau, ketThuc, null))
                 .map(TrainerResponse::from)
                 .toList();
@@ -442,6 +440,29 @@ public class PtSessionService {
                     "Buổi tập đang ở trạng thái " + s.getStatus()
                             + ", thao tác này chỉ áp dụng cho trạng thái " + mongDoi);
         }
+    }
+
+    /**
+     * Xác định bên hủy từ tài khoản đăng nhập: hội viên của buổi → MEMBER, huấn
+     * luyện viên của buổi → TRAINER, quản trị viên → SYSTEM. Người khác bị chặn.
+     */
+    private ActorSide xacDinhBenHuy(PtSession s, Long actorUserId) {
+        User u = userRepo.findById(actorUserId)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy tài khoản"));
+
+        if (u.getPrimaryRole() == UserRole.ADMIN) return ActorSide.SYSTEM;
+
+        Long personId = u.getPerson().getId();
+        if (memberRepo.findByPersonIdAndDeletedAtIsNull(personId)
+                .map(m -> m.getId().equals(s.getMember().getId())).orElse(false)) {
+            return ActorSide.MEMBER;
+        }
+        if (employeeRepo.findByPersonIdAndDeletedAtIsNull(personId)
+                .map(e -> e.getId().equals(s.getTrainer().getId())).orElse(false)) {
+            return ActorSide.TRAINER;
+        }
+        throw ApiException.forbidden("NOT_YOUR_SESSION",
+                "Bạn không phải hội viên hay huấn luyện viên của buổi tập này");
     }
 
     /** Không cho huấn luyện viên xác nhận hộ buổi của người khác. */

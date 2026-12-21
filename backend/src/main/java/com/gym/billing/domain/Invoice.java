@@ -63,13 +63,6 @@ public class Invoice extends BaseEntity {
     @Column(name = "due_date")
     private LocalDate dueDate;
 
-    @Column(name = "paid_at")
-    private OffsetDateTime paidAt;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "issued_by")
-    private User issuedBy;
-
     public boolean daThuDu() {
         return paidAmount.compareTo(totalAmount) >= 0;
     }

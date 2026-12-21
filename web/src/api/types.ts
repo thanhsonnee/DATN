@@ -41,13 +41,12 @@ export interface Membership {
   price: number
   includesTrainer: boolean
   maxFreezeDays: number
-  isRefundable: boolean
   description: string | null
 }
 
 export type MembershipSellStatus = 'ACTIVE' | 'ARCHIVED'
 
-/** Gói tập nhìn từ phía Admin — thêm status/displayOrder/ptValueRatio so với bản công khai. */
+/** Gói tập nhìn từ phía Admin — thêm status/displayOrder so với bản công khai. */
 export interface MembershipAdmin {
   id: number
   code: string
@@ -57,9 +56,7 @@ export interface MembershipAdmin {
   sessionCount: number | null
   price: number
   includesTrainer: boolean
-  ptValueRatio: number | null
   maxFreezeDays: number
-  isRefundable: boolean
   description: string | null
   displayOrder: number
   status: MembershipSellStatus
@@ -74,18 +71,16 @@ export interface MembershipUpsertInput {
   sessionCount: number | null
   price: number
   includesTrainer: boolean
-  ptValueRatio: number | null
   maxFreezeDays: number
-  isRefundable: boolean
   description: string | null
   displayOrder: number
 }
 
 export type RegistrationStatus =
-  | 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED'
+  | 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'COMPLETED'
 
 export type FreezeStatus =
-  | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ACTIVE' | 'ENDED' | 'CANCELLED'
+  | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ACTIVE' | 'ENDED'
 
 export interface FreezeInfo {
   fromDate: string | null
@@ -116,7 +111,6 @@ export interface Registration {
   contractDate: string
   startDate: string | null
   endDate: string | null
-  activatedAt: string | null
   status: RegistrationStatus
   /** Nhân viên chốt hợp đồng tại quầy — null nếu khách tự mua online. */
   soldById: number | null

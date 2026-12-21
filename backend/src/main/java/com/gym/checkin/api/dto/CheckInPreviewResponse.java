@@ -29,6 +29,12 @@ public record CheckInPreviewResponse(
         LocalDate endDate,
         Long soNgayConLai
 ) {
+    /** Giữ nguyên mọi trường, chỉ đổi câu thông báo (vd. nhắc hội viên đang bảo lưu sẽ được mở lại). */
+    public CheckInPreviewResponse voiThongBao(String thongBaoMoi) {
+        return new CheckInPreviewResponse(memberId, memberCode, memberName, photoKey,
+                result, choPhepVao, thongBaoMoi, registrationCode, endDate, soNgayConLai);
+    }
+
     public static CheckInPreviewResponse of(Member m, CheckInResult result, Registration reg) {
         boolean choVao = result.name().startsWith("ALLOWED");
 

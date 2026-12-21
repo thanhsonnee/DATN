@@ -54,15 +54,14 @@ export interface Membership {
   price: number;
   includesTrainer: boolean;
   maxFreezeDays: number;
-  isRefundable: boolean;
   description: string | null;
 }
 
 export type RegistrationStatus =
-  | 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED';
+  | 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'COMPLETED';
 
 export type FreezeStatus =
-  | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ACTIVE' | 'ENDED' | 'CANCELLED';
+  | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ACTIVE' | 'ENDED';
 
 export interface FreezeInfo {
   fromDate: string | null;
@@ -92,7 +91,6 @@ export interface Registration {
   contractDate: string;
   startDate: string | null;
   endDate: string | null;
-  activatedAt: string | null;
   status: RegistrationStatus;
   freeze: FreezeInfo | null;
 }
@@ -103,9 +101,6 @@ export type SessionStatus =
   | 'PENDING_TRAINER' | 'REJECTED' | 'SCHEDULED'
   | 'COMPLETED' | 'NO_SHOW' | 'CANCELLED';
 
-export type SessionType =
-  | 'PAID_PT' | 'COMPLIMENTARY' | 'TRIAL' | 'ORIENTATION' | 'MAKEUP' | 'ASSESSMENT';
-
 export interface PtSession {
   id: number;
   memberId: number;
@@ -113,7 +108,6 @@ export interface PtSession {
   trainerId: number;
   trainerName: string;
   registrationId: number;
-  sessionType: SessionType;
   scheduledStart: string;
   scheduledEnd: string;
   actualStart: string | null;
@@ -128,11 +122,10 @@ export interface PtSession {
   noShowBy: string | null;
   cancelledBy: string | null;
   cancelReason: string | null;
-  isLateCancel: boolean;
   note: string | null;
 }
 
-export type LedgerEntryType = 'GRANT' | 'CONSUME' | 'REFUND' | 'EXPIRE' | 'ADJUST';
+export type LedgerEntryType = 'GRANT' | 'CONSUME' | 'EXPIRE';
 
 export interface LedgerEntry {
   id: number;
@@ -158,7 +151,6 @@ export interface Trainer {
   employeeCode: string;
   fullName: string;
   level: string | null;
-  specialties: string | null;
   bio: string | null;
   ratingAvg: number | null;
   ratingCount: number | null;

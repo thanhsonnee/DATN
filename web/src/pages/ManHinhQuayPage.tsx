@@ -16,7 +16,7 @@ import { Modal } from '@/components/ui/Modal'
 import { EmptyState } from '@/components/ui/Spinner'
 import { SearchSelect } from '@/components/ui/SearchSelect'
 import { ApiError } from '@/api/client'
-import { gioPhut, ngayGio, tenSuCo } from '@/lib/format-cde'
+import { gioPhut, ngayGio } from '@/lib/format-cde'
 import { ngay } from '@/lib/format'
 import type { CheckInPreview, CheckInResult, MemberSearchResult, Gender, MemberGoal, MemberSource } from '@/api/types-cde'
 
@@ -44,9 +44,9 @@ export function ManHinhQuayPage() {
 
   const { data: xemTruoc, isFetching: dangXemTruoc } = useXemTruocCheckIn(daChon?.memberId ?? null)
 
-  const xacNhan = (boQuaCanhBao = false) => {
+  const xacNhan = () => {
     if (!daChon) return
-    quetVao.mutate({ memberId: daChon.memberId, override: boQuaCanhBao }, {
+    quetVao.mutate({ memberId: daChon.memberId }, {
       onSuccess: (kq) => { setKetQua(kq); setDaChon(null) },
     })
   }
@@ -91,7 +91,7 @@ export function ManHinhQuayPage() {
                   <TrangThaiTruoc
                     dangTai={dangXemTruoc} xemTruoc={xemTruoc}
                     dangGui={quetVao.isPending}
-                    onXacNhan={() => xacNhan(false)}
+                    onXacNhan={xacNhan}
                   />
                 </>
               )}
@@ -399,10 +399,9 @@ function KetQuaQuet({ ketQua }: {
           </dl>
         </div>
 
-        {ketQua.incidentType && (
-          <Alert tone="error">
-            <b>{tenSuCo(ketQua.incidentType)}</b>
-            {ketQua.incidentNote && <div className="mt-1">{ketQua.incidentNote}</div>}
+        {ketQua.incidentNote && (
+          <Alert tone={choVao ? 'info' : 'error'}>
+            <b>{choVao ? 'Lưu ý:' : 'Lý do:'}</b> {ketQua.incidentNote}
           </Alert>
         )}
       </CardBody>

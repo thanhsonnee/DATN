@@ -10,7 +10,6 @@ public record TrainerResponse(
         String employeeCode,
         String fullName,
         String level,
-        String specialties,
         String bio,
         BigDecimal ratingAvg,
         Integer ratingCount
@@ -19,6 +18,6 @@ public record TrainerResponse(
         return new TrainerResponse(
                 e.getId(), e.getEmployeeCode(), e.getPerson().getFullName(),
                 e.getLevel() == null ? null : e.getLevel().name(),
-                e.getSpecialties(), e.getBio(), e.getRatingAvg(), e.getRatingCount());
+                e.getBio(), e.getRatingAvg(), e.getRatingCount());
     }
 }

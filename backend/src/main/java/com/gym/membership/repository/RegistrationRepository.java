@@ -71,10 +71,6 @@ public interface RegistrationRepository extends JpaRepository<Registration, Long
     List<Registration> findByStatusAndDeletedAtIsNullAndEndDateBefore(
             RegistrationStatus status, LocalDate date);
 
-    /** Danh sách hợp đồng PENDING_PAYMENT bị bỏ ngang quá 48h để tự động hủy (A2). */
-    List<Registration> findByStatusAndDeletedAtIsNullAndContractDateBefore(
-            RegistrationStatus status, LocalDate date);
-
     /** Danh sách sắp hết hạn, để Sale mời gia hạn. */
     @Query("SELECT r FROM Registration r "
          + "WHERE r.status = com.gym.membership.domain.RegistrationStatus.ACTIVE "

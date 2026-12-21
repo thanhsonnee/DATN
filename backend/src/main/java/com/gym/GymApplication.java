@@ -12,7 +12,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * {@code com.gym} và chỉ giao tiếp với module khác qua tầng {@code service},
  * không gọi thẳng {@code repository} của nhau.
  *
- * <p>Nhờ vậy các bất biến tài chính (sổ cái buổi tập, ghi nhận doanh thu) nằm
+ * <p>Nhờ vậy các bất biến tài chính (sổ cái buổi tập, thu tiền và kích hoạt hợp đồng) nằm
  * gọn trong một transaction, mà sau này vẫn tách được thành dịch vụ riêng.
  */
 @SpringBootApplication

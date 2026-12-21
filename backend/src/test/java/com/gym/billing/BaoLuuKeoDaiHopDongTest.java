@@ -16,23 +16,19 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Bảo lưu hợp đồng và lịch ghi nhận doanh thu dồn tích.
- *
- * <p>Bảo lưu chỉ dời thời điểm ghi nhận các kỳ CHƯA ghi nhận. Kỳ đã vào sổ phải giữ nguyên
- * và tổng tiền các kỳ vẫn bằng giá hợp đồng.
+ * Bảo lưu hợp đồng: duyệt thì ngày hết hạn lùi đúng số ngày bảo lưu, từ chối thì giữ nguyên.
+ * Số tiền hội viên đã trả không đổi nên bảo lưu không đụng tới hóa đơn hay khoản thu.
  */
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class BaoLuuVaLichDoanhThuTest {
+class BaoLuuKeoDaiHopDongTest {
 
     @Container
     @SuppressWarnings("resource")
@@ -60,7 +56,7 @@ class BaoLuuVaLichDoanhThuTest {
 
         jdbc.execute("SET session_replication_role = replica");
         jdbc.execute("TRUNCATE persons, users, members, employees, registrations, "
-                   + "session_credit_ledger, invoices, payments, cash_shifts, revenue_schedules "
+                   + "session_credit_ledger, invoices, payments, cash_shifts "
                    + "RESTART IDENTITY CASCADE");
         jdbc.execute("SET session_replication_role = DEFAULT");
         for (String seq : new String[]{"member_code_seq", "registration_code_seq",
@@ -85,71 +81,52 @@ class BaoLuuVaLichDoanhThuTest {
                 .when().post("/registrations").then().statusCode(201)
                 .extract().path("id");
 
-        // Thu đủ tiền (VIETQR không cần mở ca) → hợp đồng ACTIVE và sinh lịch doanh thu
+        // Mọi khoản thu (kể cả chuyển khoản) phải thuộc một ca nên lễ tân mở ca trước
+        given().header(auth(tokenLeTan))
+                .when().post("/billing/cash-shifts/open").then().statusCode(201);
+        // Thu đủ tiền bằng BANK_TRANSFER → hợp đồng ACTIVE, có ngày hết hạn
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("method", "VIETQR"))
+                .body(Map.of("method", "BANK_TRANSFER"))
                 .when().post("/billing/registrations/" + registrationId + "/confirm")
                 .then().statusCode(200);
     }
 
     @Test
-    @DisplayName("Duyệt bảo lưu dời các kỳ CHƯA ghi nhận đúng số ngày, kỳ đã ghi nhận giữ nguyên")
-    void baoLuuDoiKyChuaGhiNhanVaGiuKyDaGhiNhan() {
-        List<Map<String, Object>> truoc = lichDoanhThu();
-        assertThat(truoc).hasSizeGreaterThan(1);
-        assertThat(truoc.get(0).get("status")).as("Kỳ đầu đến hạn ngay hôm nay").isEqualTo("RECOGNIZED");
-        BigDecimal tongTruoc = tong(truoc);
+    @DisplayName("Duyệt bảo lưu lùi ngày hết hạn đúng số ngày bảo lưu")
+    void duyetBaoLuuLuiNgayHetHan() {
+        LocalDate hetHanTruoc = ngayHetHan();
+        assertThat(hetHanTruoc).as("Hợp đồng đã kích hoạt nên có ngày hết hạn").isNotNull();
 
-        LocalDate tu = LocalDate.now().plusDays(10);
-        xinBaoLuu(tu, 20);
-        duyetBaoLuu();
+        xinBaoLuu(LocalDate.now().plusDays(10), 20);
+        duyetBaoLuu(true);
 
-        List<Map<String, Object>> sau = lichDoanhThu();
-        assertThat(sau).hasSameSizeAs(truoc);
-
-        // Kỳ đã ghi nhận: nguyên vẹn
-        assertThat(sau.get(0).get("schedule_date")).isEqualTo(truoc.get(0).get("schedule_date"));
-        assertThat(sau.get(0).get("status")).isEqualTo("RECOGNIZED");
-
-        // Các kỳ còn lại (đều rơi sau ngày bắt đầu bảo lưu): lùi đúng 20 ngày, vẫn PENDING
-        for (int i = 1; i < truoc.size(); i++) {
-            LocalDate cu = ((java.sql.Date) truoc.get(i).get("schedule_date")).toLocalDate();
-            LocalDate moi = ((java.sql.Date) sau.get(i).get("schedule_date")).toLocalDate();
-            assertThat(moi).as("Kỳ " + (i + 1)).isEqualTo(cu.plusDays(20));
-            assertThat(sau.get(i).get("status")).isEqualTo("PENDING");
-            assertThat((String) sau.get(i).get("note")).contains("bảo lưu");
-        }
-
-        assertThat(tong(sau)).as("Bảo lưu không đổi tổng doanh thu phải ghi nhận")
-                .isEqualByComparingTo(tongTruoc);
+        assertThat(ngayHetHan()).isEqualTo(hetHanTruoc.plusDays(20));
+        assertThat(trangThaiBaoLuu()).as("Chưa tới ngày bảo lưu nên chờ job đêm khóa")
+                .isEqualTo("APPROVED");
     }
 
     @Test
-    @DisplayName("Kỳ PENDING nằm TRƯỚC ngày bắt đầu bảo lưu thì không bị dời")
-    void kyTruocNgayBaoLuuKhongDoi() {
-        List<Map<String, Object>> truoc = lichDoanhThu();
+    @DisplayName("Từ chối bảo lưu thì ngày hết hạn giữ nguyên")
+    void tuChoiBaoLuuGiuNguyenNgayHetHan() {
+        LocalDate hetHanTruoc = ngayHetHan();
 
-        // Bảo lưu bắt đầu rất muộn (sau kỳ thứ 2) nên kỳ 2 phải nguyên vẹn
-        LocalDate kyHai = ((java.sql.Date) truoc.get(1).get("schedule_date")).toLocalDate();
-        xinBaoLuu(kyHai.plusDays(5), 10);
-        duyetBaoLuu();
+        xinBaoLuu(LocalDate.now().plusDays(10), 20);
+        duyetBaoLuu(false);
 
-        List<Map<String, Object>> sau = lichDoanhThu();
-        assertThat(sau.get(1).get("schedule_date")).isEqualTo(truoc.get(1).get("schedule_date"));
-        LocalDate kyBa = ((java.sql.Date) truoc.get(2).get("schedule_date")).toLocalDate();
-        assertThat(((java.sql.Date) sau.get(2).get("schedule_date")).toLocalDate())
-                .isEqualTo(kyBa.plusDays(10));
+        assertThat(ngayHetHan()).isEqualTo(hetHanTruoc);
+        assertThat(trangThaiBaoLuu()).isEqualTo("REJECTED");
     }
 
     // ==================================================== tiện ích
 
-    private List<Map<String, Object>> lichDoanhThu() {
-        return jdbc.queryForList("SELECT schedule_date, amount, status, note FROM revenue_schedules "
-                               + "WHERE registration_id = ? ORDER BY schedule_date", registrationId);
+    private LocalDate ngayHetHan() {
+        return jdbc.queryForObject("SELECT end_date FROM registrations WHERE id = ?",
+                java.sql.Date.class, registrationId).toLocalDate();
     }
 
-    private BigDecimal tong(List<Map<String, Object>> lich) {
-        return lich.stream().map(m -> (BigDecimal) m.get("amount")).reduce(BigDecimal.ZERO, BigDecimal::add);
+    private String trangThaiBaoLuu() {
+        return jdbc.queryForObject("SELECT freeze_status FROM registrations WHERE id = ?",
+                String.class, registrationId);
     }
 
     private void xinBaoLuu(LocalDate tu, int soNgay) {
@@ -161,9 +138,9 @@ class BaoLuuVaLichDoanhThuTest {
                 .then().statusCode(200);
     }
 
-    private void duyetBaoLuu() {
+    private void duyetBaoLuu(boolean duyet) {
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("approved", true))
+                .body(Map.of("approved", duyet, "reason", "Quyet dinh cua le tan"))
                 .when().post("/registrations/" + registrationId + "/freeze/decision")
                 .then().statusCode(200);
     }

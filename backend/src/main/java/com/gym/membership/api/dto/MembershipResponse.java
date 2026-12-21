@@ -15,14 +15,13 @@ public record MembershipResponse(
         BigDecimal price,
         Boolean includesTrainer,
         Integer maxFreezeDays,
-        Boolean isRefundable,
         String description
 ) {
     public static MembershipResponse from(Membership m) {
         return new MembershipResponse(
                 m.getId(), m.getCode(), m.getName(), m.getPackageType().name(),
                 m.getDurationDays(), m.getSessionCount(), m.getPrice(),
-                m.getIncludesTrainer(), m.getMaxFreezeDays(), m.getIsRefundable(),
+                m.getIncludesTrainer(), m.getMaxFreezeDays(),
                 m.getDescription());
     }
 }

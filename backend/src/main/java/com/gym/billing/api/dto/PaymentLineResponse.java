@@ -5,30 +5,29 @@ import com.gym.billing.domain.Payment;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
-/** Một dòng thu/hoàn tiền trong báo cáo Đối soát doanh thu theo ngày (E6). */
+/** Một khoản thu trong chi tiết một ca ở màn Đối soát ca (E6). */
 public record PaymentLineResponse(
         Long id,
         String paymentNo,
-        String paymentType,
         String method,
-        /** Dương là thu vào, âm là hoàn trả. */
         BigDecimal amount,
         String memberName,
         String registrationCode,
+        /** Tên gói tập hội viên mua bằng khoản thu này. */
+        String packageName,
         String invoiceNo,
         String receivedByName,
-        OffsetDateTime paidAt,
-        boolean daXacNhan
+        OffsetDateTime paidAt
 ) {
     public static PaymentLineResponse from(Payment p) {
         var inv = p.getInvoice();
         return new PaymentLineResponse(
-                p.getId(), p.getPaymentNo(), p.getPaymentType().name(), p.getMethod().name(), p.getAmount(),
+                p.getId(), p.getPaymentNo(), p.getMethod().name(), p.getAmount(),
                 p.getMember().getPerson().getFullName(),
                 inv.getRegistration().getRegistrationCode(),
+                inv.getRegistration().getMembership().getName(),
                 inv.getInvoiceNo(),
                 p.getReceivedBy() != null ? p.getReceivedBy().getPerson().getFullName() : null,
-                p.getPaidAt(),
-                p.getReconciledAt() != null);
+                p.getPaidAt());
     }
 }

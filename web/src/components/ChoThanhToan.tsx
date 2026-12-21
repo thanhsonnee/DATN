@@ -159,7 +159,7 @@ function HopThoaiXacNhan({ hopDong, onClose, onThanhCong }: {
           </label>
           <select value={hinhThuc} onChange={(e) => setHinhThuc(e.target.value as PaymentMethod)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            {(['CASH', 'BANK_TRANSFER', 'VIETQR', 'CARD_POS', 'E_WALLET'] as PaymentMethod[])
+            {(['CASH', 'BANK_TRANSFER', 'CARD_POS', 'E_WALLET'] as PaymentMethod[])
               .map((m) => <option key={m} value={m}>{tenHinhThucThanhToan(m)}</option>)}
           </select>
         </div>
@@ -335,7 +335,7 @@ function HopThoaiDangKyTaiQuay({ open, onClose, onThanhCong }: {
               onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
-              {(['CASH', 'BANK_TRANSFER', 'VIETQR', 'CARD_POS', 'E_WALLET'] as PaymentMethod[])
+              {(['CASH', 'BANK_TRANSFER', 'CARD_POS', 'E_WALLET'] as PaymentMethod[])
                 .map((m) => <option key={m} value={m}>{tenHinhThucThanhToan(m)}</option>)}
             </select>
           </div>

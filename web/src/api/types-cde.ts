@@ -8,9 +8,6 @@ export type SessionStatus =
   | 'PENDING_TRAINER' | 'REJECTED' | 'SCHEDULED'
   | 'COMPLETED' | 'NO_SHOW' | 'CANCELLED'
 
-export type SessionType =
-  | 'PAID_PT' | 'COMPLIMENTARY' | 'TRIAL' | 'ORIENTATION' | 'MAKEUP' | 'ASSESSMENT'
-
 export interface PtSession {
   id: number
   memberId: number
@@ -18,7 +15,6 @@ export interface PtSession {
   trainerId: number
   trainerName: string
   registrationId: number
-  sessionType: SessionType
   scheduledStart: string
   scheduledEnd: string
   actualStart: string | null
@@ -33,13 +29,12 @@ export interface PtSession {
   noShowBy: string | null
   cancelledBy: string | null
   cancelReason: string | null
-  isLateCancel: boolean
   note: string | null
 }
 
 // ------------------------------------------------------------ sổ cái
 
-export type LedgerEntryType = 'GRANT' | 'CONSUME' | 'REFUND' | 'EXPIRE' | 'ADJUST'
+export type LedgerEntryType = 'GRANT' | 'CONSUME' | 'EXPIRE'
 
 export interface LedgerEntry {
   id: number
@@ -64,10 +59,10 @@ export interface SoCai {
 // ------------------------------------------------------------ thanh toán
 
 export type InvoiceStatus =
-  | 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED' | 'REFUNDED'
+  | 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED'
 
 export type PaymentMethod =
-  | 'CASH' | 'BANK_TRANSFER' | 'VIETQR' | 'CARD_POS' | 'E_WALLET' | 'GATEWAY'
+  | 'CASH' | 'BANK_TRANSFER' | 'CARD_POS' | 'E_WALLET'
 
 export interface Invoice {
   id: number
@@ -84,20 +79,16 @@ export interface Invoice {
   status: InvoiceStatus
   issuedAt: string
   dueDate: string | null
-  paidAt: string | null
 }
 
 export interface Payment {
   id: number
   paymentNo: string
   invoiceId: number
-  paymentType: 'PAYMENT' | 'REFUND'
   method: PaymentMethod
-  /** Dương là thu vào, âm là hoàn trả. */
   amount: number
   status: string
   cashShiftId: number | null
-  refundReason: string | null
   paidAt: string | null
 }
 
@@ -118,6 +109,16 @@ export interface CashShift {
   status: 'OPEN' | 'CLOSED' | 'DISCREPANCY'
 }
 
+/** Tiền đầu ca do hệ thống tính; lễ tân không sửa được. */
+export interface TienDauCa {
+  openingBalance: number
+  /**
+   * CA_DAU_TIEN: chưa có ca nào đóng; NOI_TIEP_CA_TRUOC: nối tiếp số đếm được của ca
+   * gần nhất; KE_TOAN_DA_NHAN: kế toán đã nhận tiền của ca gần nhất nên về 0.
+   */
+  source: 'CA_DAU_TIEN' | 'NOI_TIEP_CA_TRUOC' | 'KE_TOAN_DA_NHAN'
+}
+
 // ------------------------------------------------------------ check-in
 
 export interface CheckInResult {
@@ -133,7 +134,6 @@ export interface CheckInResult {
   registrationCode: string | null
   endDate: string | null
   soNgayConLai: number | null
-  incidentType: string | null
   incidentNote: string | null
   checkedInAt: string
 }
@@ -159,7 +159,6 @@ export interface MemberSearchResult {
   memberCode: string
   fullName: string
   phone: string
-  status: string
   photoKey: string | null
 }
 
@@ -215,7 +214,6 @@ export interface Trainer {
   employeeCode: string
   fullName: string
   level: string | null
-  specialties: string | null
   bio: string | null
   ratingAvg: number | null
   ratingCount: number | null
@@ -230,27 +228,13 @@ export interface EmployeeBrief {
 
 // ------------------------------------------------------------ Tài chính nâng cao (E3, E4, E5)
 
-// E3: Doanh thu dồn tích
-export interface RevenueSchedule {
-  id: number
-  registrationId: number
-  registrationCode: string
-  memberName: string
-  scheduleDate: string
-  amount: number
-  status: 'PENDING' | 'RECOGNIZED' | 'REVERSED'
-  recognitionMethod: string
-  recognizedAt: string | null
-  note: string | null
-}
-
+// E3: Doanh thu theo tháng
 export interface RevenueReport {
   month: number
   year: number
-  totalCashCollected: number
-  totalAccrualRecognized: number
-  totalDeferredRevenue: number
-  schedules: RevenueSchedule[]
+  totalRevenue: number
+  /** Khóa là tên PaymentMethod (CASH, BANK_TRANSFER, ...) */
+  revenueByMethod: Record<string, number>
 }
 
 // E4: Bảng lương
@@ -313,50 +297,78 @@ export interface Expense {
   amount: number
   spentAt: string
   spentByName: string | null
-  approvedByName: string | null
-  status: 'PENDING' | 'APPROVED' | 'REJECTED'
   paymentMethod: PaymentMethod
-  receiptUrl: string | null
   note: string | null
   createdAt: string
 }
 
-// E6: Đối soát doanh thu theo ngày
+// E6: Đối soát tiền theo ca — Kế toán xác nhận đã nhận đủ tiền của từng ca lễ tân
 
 export interface PaymentLine {
   id: number
   paymentNo: string
-  paymentType: 'PAYMENT' | 'REFUND'
   method: PaymentMethod
-  /** Dương là thu vào, âm là hoàn trả. */
   amount: number
   memberName: string
   registrationCode: string
+  packageName: string
   invoiceNo: string
   receivedByName: string | null
   paidAt: string
-  daXacNhan: boolean
 }
 
-export interface DailyRevenue {
-  date: string
-  totalAmount: number
-  confirmedAmount: number
-  pendingAmount: number
-  daXacNhanDuDoanhThuTrongNgay: boolean
-  lines: PaymentLine[]
+export interface CaDoiSoat {
+  shiftId: number
+  employeeId: number
+  employeeCode: string
+  employeeName: string
+  openedAt: string
+  closedAt: string
+  /** Kết quả lễ tân tự đối soát két: CLOSED = khớp, DISCREPANCY = lệch. */
+  shiftStatus: 'CLOSED' | 'DISCREPANCY'
+  openingBalance: number
+  expectedCash: number | null
+  countedCash: number | null
+  difference: number | null
+  differenceReason: string | null
+  /** Tổng mọi khoản thu trong ca (mọi hình thức), không gồm tiền đầu ca. */
+  totalCollected: number
+  paymentCount: number
+  byMethod: { method: PaymentMethod; amount: number; count: number }[]
+  /** Thu theo từng gói tập trong ca. */
+  byPackage: { packageName: string; amount: number; count: number }[]
+  /** Tổng Kế toán đã nhận của ca (cộng mọi lần nhận). */
+  totalReceived: number
+  /** Còn phải nhận = totalCollected - totalReceived. */
+  outstanding: number
+  /** UNCONFIRMED = chưa nhận lần nào · SHORT = đã nhận nhưng còn thiếu · FULL = đã nhận đủ. */
+  receiptStatus: 'UNCONFIRMED' | 'SHORT' | 'FULL'
+  /** Đã nhận ĐỦ (ca nhận thiếu vẫn là false). */
+  confirmed: boolean
+  confirmedAt: string | null
+  confirmedByName: string | null
+  /** Mọi lần Kế toán nhận tiền của ca, cũ trước mới sau. */
+  receipts: CaReceipt[]
+}
+
+/** Một lần Kế toán nhận tiền của ca; có lý do khi lần đó nhận xong mà ca vẫn còn thiếu. */
+export interface CaReceipt {
+  id: number
+  amount: number
+  outstandingAfter: number
+  reason: string | null
+  receivedByName: string
+  receivedAt: string
 }
 
 export interface ProfitLossReport {
   month: number
   year: number
-  cashRevenue: number
-  accrualRevenue: number
+  revenue: number
   operatingExpenses: number
   salaryExpenses: number
   totalExpenses: number
-  netProfitCashBasis: number
-  netProfitAccrualBasis: number
+  netProfit: number
   expensesByCategory: Record<string, number>
 }
 
@@ -453,12 +465,8 @@ export type EmployeeRole = 'TRAINER' | 'SALE' | 'RECEPTIONIST' | 'ACCOUNTANT'
 /** MANAGEMENT chỉ xuất hiện ở nhân sự Admin — không tạo được qua màn quản lý nhân viên. */
 export type Department = 'TRAINING' | 'SALES' | 'FRONT_DESK' | 'ACCOUNTING' | 'MANAGEMENT'
 
-export type EmploymentType = 'FULL_TIME' | 'PART_TIME' | 'FREELANCE'
-
 /** Chỉ áp dụng cho vai trò TRAINER — quyết định PT có xuất hiện ở màn chọn PT hay không. */
 export type TrainerLevel = 'JUNIOR' | 'SENIOR' | 'MASTER'
-
-export type EmployeeStatus = 'ACTIVE' | 'ON_LEAVE' | 'RESIGNED'
 
 export interface EmployeeAccount {
   employeeId: number
@@ -480,7 +488,6 @@ export interface EmployeeSummary {
   email: string | null
   department: Department
   position: string | null
-  status: EmployeeStatus
   startDate: string
   baseSalary: number
 }
@@ -503,9 +510,7 @@ export interface AdminMembersOverview {
 }
 
 export interface AdminRevenueOverview {
-  cashCollectedThisMonth: number
-  accrualRecognizedThisMonth: number
-  deferredRevenueThisMonth: number
+  revenueThisMonth: number
   unpaidOverdueAmount: number
   unpaidOverdueCount: number
 }
@@ -528,3 +533,29 @@ export interface AdminDashboard {
 }
 
 
+
+// ------------------------------------------------------------ báo cáo check-in (Admin)
+
+export interface AdminCheckInDeniedItem {
+  id: number
+  checkedInAt: string
+  memberId: number
+  memberCode: string
+  memberName: string
+  /** Mã DENIED_* — đổi sang nhãn bằng tenKetQuaCheckIn(). */
+  result: string
+  incidentNote: string | null
+  handledByName: string | null
+  handledByRole: string | null
+}
+
+export interface AdminCheckInReport {
+  from: string
+  to: string
+  totalCount: number
+  allowedCount: number
+  deniedCount: number
+  deniedByResult: { result: string; count: number }[]
+  deniedItems: AdminCheckInDeniedItem[]
+  deniedItemsTruncated: boolean
+}

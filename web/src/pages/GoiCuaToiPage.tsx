@@ -17,7 +17,7 @@ import {
 import type { Registration } from '@/api/types'
 
 // Gói còn liên quan tới việc hôm nay: đang chạy, đang bảo lưu, hoặc đang chờ
-// khách trả tiền. Gói COMPLETED/CANCELLED/REFUNDED chỉ còn giá trị tra cứu,
+// khách trả tiền. Gói COMPLETED chỉ còn giá trị tra cứu,
 // gộp vào mục "Lịch sử" thu gọn cho đỡ dài — nhất là với khách hay mua nối
 // tiếp nhiều gói cùng loại (gói cũ tự động chuyển COMPLETED khi hết hạn).
 const TRANG_THAI_CON_LIEN_QUAN = new Set(['ACTIVE', 'FROZEN', 'PENDING_PAYMENT'])

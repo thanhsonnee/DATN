@@ -61,7 +61,7 @@ public class MembershipService {
         membershipRepo.findByCodeAndDeletedAtIsNull(req.code()).ifPresent(m -> {
             throw ApiException.conflict("CODE_TAKEN", "Mã gói \"" + req.code() + "\" đã tồn tại");
         });
-        validateBusinessRules(req.packageType(), req.durationDays(), req.sessionCount(), req.ptValueRatio());
+        validateBusinessRules(req.packageType(), req.durationDays(), req.sessionCount());
 
         Membership m = new Membership();
         m.setCode(req.code().trim());
@@ -71,9 +71,7 @@ public class MembershipService {
         m.setSessionCount(req.sessionCount());
         m.setPrice(req.price());
         m.setIncludesTrainer(req.includesTrainer());
-        m.setPtValueRatio(req.ptValueRatio());
         m.setMaxFreezeDays(req.maxFreezeDays());
-        m.setIsRefundable(req.isRefundable());
         m.setDescription(req.description() != null ? req.description().trim() : null);
         m.setDisplayOrder(req.displayOrder());
         m.setStatus(MembershipStatus.ACTIVE);
@@ -92,7 +90,7 @@ public class MembershipService {
                 .ifPresent(other -> {
                     throw ApiException.conflict("CODE_TAKEN", "Mã gói \"" + req.code() + "\" đã tồn tại");
                 });
-        validateBusinessRules(req.packageType(), req.durationDays(), req.sessionCount(), req.ptValueRatio());
+        validateBusinessRules(req.packageType(), req.durationDays(), req.sessionCount());
 
         m.setCode(req.code().trim());
         m.setName(req.name().trim());
@@ -101,9 +99,7 @@ public class MembershipService {
         m.setSessionCount(req.sessionCount());
         m.setPrice(req.price());
         m.setIncludesTrainer(req.includesTrainer());
-        m.setPtValueRatio(req.ptValueRatio());
         m.setMaxFreezeDays(req.maxFreezeDays());
-        m.setIsRefundable(req.isRefundable());
         m.setDescription(req.description() != null ? req.description().trim() : null);
         m.setDisplayOrder(req.displayOrder());
         m.setStatus(req.status());
@@ -123,16 +119,7 @@ public class MembershipService {
 
     /** Khớp đúng các CHECK constraint ở V3__membership.sql — validate sớm ở đây để trả lỗi rõ ràng
      *  thay vì để lộ lỗi ràng buộc SQL thô khi save() thất bại. */
-    private void validateBusinessRules(PackageType type, Integer durationDays, Integer sessionCount,
-                                        BigDecimal ptValueRatio) {
-        if (type == PackageType.HYBRID) {
-            if (ptValueRatio == null
-                    || ptValueRatio.compareTo(BigDecimal.ZERO) <= 0
-                    || ptValueRatio.compareTo(BigDecimal.ONE) >= 0) {
-                throw ApiException.badRequest("PT_RATIO_REQUIRED",
-                        "Gói kết hợp (HYBRID) bắt buộc nhập tỷ lệ giá trị PT trong khoảng (0, 1)");
-            }
-        }
+    private void validateBusinessRules(PackageType type, Integer durationDays, Integer sessionCount) {
         if ((type == PackageType.SESSION_BASED || type == PackageType.HYBRID)
                 && (sessionCount == null || sessionCount <= 0)) {
             throw ApiException.badRequest("SESSION_COUNT_REQUIRED",

@@ -44,7 +44,7 @@ public class CheckInController {
     @PostMapping
     public CheckInResponse quetVao(@AuthenticationPrincipal Long userId,
                                    @Valid @RequestBody QuetVaoRequest req) {
-        return checkInService.quetVao(req.memberId(), userId, Boolean.TRUE.equals(req.override()));
+        return checkInService.quetVao(req.memberId(), userId);
     }
 
     @Operation(summary = "Checkout khi về")
@@ -110,9 +110,7 @@ public class CheckInController {
     }
 
     public record QuetVaoRequest(
-            @NotNull(message = "Thiếu mã hội viên") Long memberId,
-            /** Lễ tân chủ động bỏ qua cảnh báo nợ tiền và cho vào. */
-            Boolean override) {}
+            @NotNull(message = "Thiếu mã hội viên") Long memberId) {}
 
     public record TuChoiRequest(
             @NotBlank(message = "Phải nhập lý do từ chối") String lyDo) {}

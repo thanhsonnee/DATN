@@ -11,7 +11,7 @@ import java.time.LocalDate;
 /**
  * Sửa hồ sơ hội viên — Lễ tân/Admin. KHÔNG có {@code phone}: SĐT là username
  * đăng nhập, đổi cần đồng bộ riêng (chưa làm — xem ghi chú ở luồng CRM Lead).
- * Cũng không có memberCode/joinDate/status/photoKey/cardUid/lastVisitAt — các
+ * Cũng không có memberCode/joinDate/status/photoKey/lastVisitAt — các
  * field này do hệ thống quản lý hoặc có luồng nghiệp vụ riêng (ảnh có API
  * riêng, cấm hội viên là hành động riêng, không phải field sửa tự do).
  */

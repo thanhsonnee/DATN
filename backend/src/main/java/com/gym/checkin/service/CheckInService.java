@@ -9,7 +9,6 @@ import com.gym.checkin.domain.*;
 import com.gym.checkin.repository.CheckInRepository;
 import com.gym.common.exception.ApiException;
 import com.gym.identity.domain.Member;
-import com.gym.identity.domain.MemberStatus;
 import com.gym.identity.repository.MemberRepository;
 import com.gym.identity.repository.UserRepository;
 import com.gym.membership.domain.Registration;
@@ -25,6 +24,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
@@ -44,6 +44,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CheckInService {
 
+    /** Múi giờ nghiệp vụ của phòng gym (khớp cấu hình JPA/Jackson trong application.yml). */
+    private static final ZoneId MUI_GIO = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private final CheckInRepository checkInRepo;
     private final MemberRepository memberRepo;
     private final RegistrationRepository registrationRepo;
@@ -60,7 +63,7 @@ public class CheckInService {
      * màn hình quầy hiển thị đúng thông báo và hệ thống vẫn thống kê được.
      */
     @Transactional
-    public CheckInResponse quetVao(Long memberId, Long leTanUserId, boolean boQuaCanhBao) {
+    public CheckInResponse quetVao(Long memberId, Long leTanUserId) {
 
         // Khóa dòng hội viên ngay từ đầu: hai lượt quét gần như đồng thời cho cùng
         // một người (2 đầu đọc thẻ, hoặc bấm đúp) đều có thể đọc "chưa có lượt mở"
@@ -86,15 +89,7 @@ public class CheckInService {
 
         CheckIn c = new CheckIn();
         c.setMember(m);
-        c.setMethod(CheckInMethod.QR_DYNAMIC);
         userRepo.findById(leTanUserId).ifPresent(c::setVerifiedBy);
-
-        // ---- Bị cấm cửa thì chặn ngay, không xét tiếp ----
-        if (m.getStatus() == MemberStatus.BLACKLISTED) {
-            c.setResult(CheckInResult.DENIED_SUSPECT);
-            c.setIncidentNote("Hội viên trong danh sách hạn chế");
-            return ghiNhan(c);
-        }
 
         // ---- Đang ở trong phòng tập (cùng ngày) mà lại quét vào lần nữa → CHẶN ----
         // Trước đây chỉ đánh dấu "bất thường" để thống kê rồi vẫn cho vào — dẫn tới
@@ -104,14 +99,10 @@ public class CheckInService {
         var luotDangMoCungNgay = timLuotDangMoCungNgay(m.getId());
         if (luotDangMoCungNgay.isPresent()) {
             c.setResult(CheckInResult.DENIED_ALREADY_INSIDE);
-            c.setIncidentType(IncidentType.SUSPECTED_SHARING);
             c.setIncidentNote("Đã quét vào lúc " + luotDangMoCungNgay.get().getCheckedInAt()
-                    + ", chưa Checkout — nghi dùng chung tài khoản hoặc quét nhầm lần hai");
+                    + ", chưa Checkout");
             return ghiNhan(c);
         }
-
-        // ---- Phát hiện bất thường khác (quét lại quá nhanh sau khi đã Checkout) ----
-        phatHienBatThuong(c, m);
 
         // ---- Tìm hợp đồng dùng để vào ----
         List<Registration> hopDongs =
@@ -119,55 +110,67 @@ public class CheckInService {
         TrangThaiHopDong tt = xacDinhTrangThaiHopDong(hopDongs, LocalDate.now());
 
         if (tt.dangChay() == null) {
-            if (tt.dangBaoLuu()) {
-                c.setResult(CheckInResult.DENIED_FROZEN);
-            } else if (tt.choThanhToan() != null) {
+            if (tt.choThanhToan() != null) {
                 c.setResult(CheckInResult.DENIED_UNPAID);
                 c.setRegistration(tt.choThanhToan());
                 c.setIncidentNote("Hợp đồng chưa thanh toán: " + tt.choThanhToan().getRegistrationCode());
             } else {
                 c.setResult(CheckInResult.DENIED_EXPIRED);
-                if (c.getIncidentType() == null) {
-                    c.setIncidentType(IncidentType.EXPIRED_ATTEMPT);
-                }
             }
             return ghiNhan(c);
         }
 
         c.setRegistration(tt.dangChay());
 
-        // ---- Còn nợ tiền: cảnh báo, nhưng lễ tân được phép cho vào ----
-        if (tt.conNo() && !boQuaCanhBao) {
-            c.setResult(CheckInResult.DENIED_UNPAID);
-            return ghiNhan(c);
-        }
+        // ---- Còn nợ tiền thì chưa cho vào, lễ tân không có quyền bỏ qua ----
+        c.setResult(tt.conNo() ? CheckInResult.DENIED_UNPAID : CheckInResult.ALLOWED);
 
-        // Lễ tân chủ động bỏ qua cảnh báo — ghi lại rõ để truy trách nhiệm
-        c.setResult(tt.conNo() ? CheckInResult.ALLOWED_OVERRIDE : CheckInResult.ALLOWED);
+        // ---- Đang bảo lưu mà đến tập: vẫn cho vào, đồng thời kết thúc bảo lưu từ hôm nay ----
+        if (tt.moLaiBaoLuu() && !tt.conNo()) {
+            Registration r = tt.dangChay();
+            LocalDate homNay = LocalDate.now(MUI_GIO);
+            LocalDate hanCu = r.getEndDate();
+            r.ketThucBaoLuuSom(homNay);
+            c.setIncidentNote("Hội viên đến tập khi đang bảo lưu — đã kết thúc bảo lưu từ "
+                    + homNay + (hanCu != null ? ", hạn hợp đồng " + hanCu + " → " + r.getEndDate() : ""));
+            log.info("Hợp đồng {} kết thúc bảo lưu sớm vì hội viên đến tập, hạn {} → {}",
+                    r.getRegistrationCode(), hanCu, r.getEndDate());
+        }
         return ghiNhan(c);
     }
 
     /** Kết quả tra cứu hợp đồng dùng chung giữa {@link #quetVao} và {@link #xemTruoc}. */
-    private record TrangThaiHopDong(Registration dangChay, boolean dangBaoLuu,
+    private record TrangThaiHopDong(Registration dangChay, boolean moLaiBaoLuu,
                                      Registration choThanhToan, boolean conNo) {}
 
-    /** Xác định hợp đồng đang chạy (và tình trạng nợ tiền) hoặc lý do không có hợp đồng nào dùng được. */
+    /**
+     * Xác định hợp đồng dùng để vào (và tình trạng nợ tiền) hoặc lý do không có hợp đồng nào dùng được.
+     *
+     * <p>Hợp đồng đang bảo lưu KHÔNG bị chặn: hội viên đến tập thì vẫn cho vào, hợp đồng được
+     * mở lại ({@link Registration#ketThucBaoLuuSom}). Hợp đồng đang chạy bình thường luôn được
+     * ưu tiên trước, chỉ khi không có mới xét tới hợp đồng đang bảo lưu.
+     */
     private TrangThaiHopDong xacDinhTrangThaiHopDong(List<Registration> hopDongs, LocalDate homNay) {
         Registration dangChay = hopDongs.stream()
                 .filter(r -> r.allowsCheckIn()
                           && !r.dangTrongKyBaoLuu(homNay)
-                          && (r.getEndDate() == null || !r.getEndDate().isBefore(homNay)))
+                          && conHan(r, homNay))
                 .findFirst().orElse(null);
+        boolean moLaiBaoLuu = false;
 
         if (dangChay == null) {
-            // Chặn theo ngày bảo lưu chứ không chỉ theo status FROZEN, để không phụ thuộc job đêm
-            boolean dangBaoLuu = hopDongs.stream()
-                    .anyMatch(r -> r.getStatus() == RegistrationStatus.FROZEN
-                                || (r.allowsCheckIn() && r.dangTrongKyBaoLuu(homNay)));
+            // Xét theo ngày bảo lưu chứ không chỉ theo status FROZEN, để không phụ thuộc job đêm
+            dangChay = hopDongs.stream()
+                    .filter(r -> r.dangBaoLuu(homNay) && conHan(r, homNay))
+                    .findFirst().orElse(null);
+            moLaiBaoLuu = dangChay != null;
+        }
+
+        if (dangChay == null) {
             Registration choThanhToan = hopDongs.stream()
                     .filter(r -> r.getStatus() == RegistrationStatus.PENDING_PAYMENT)
                     .findFirst().orElse(null);
-            return new TrangThaiHopDong(null, dangBaoLuu, choThanhToan, false);
+            return new TrangThaiHopDong(null, false, choThanhToan, false);
         }
 
         boolean conNo = invoiceRepo.findByRegistrationIdAndDeletedAtIsNull(dangChay.getId())
@@ -175,38 +178,18 @@ public class CheckInService {
                          || inv.getStatus() == InvoiceStatus.PARTIALLY_PAID
                          || inv.getStatus() == InvoiceStatus.OVERDUE)
                 .orElse(false);
-        return new TrangThaiHopDong(dangChay, false, null, conNo);
+        return new TrangThaiHopDong(dangChay, moLaiBaoLuu, null, conNo);
+    }
+
+    private static boolean conHan(Registration r, LocalDate homNay) {
+        return r.getEndDate() == null || !r.getEndDate().isBefore(homNay);
     }
 
     /** Lượt vào chưa Checkout, TÍNH TỪ ĐÚNG NGÀY HÔM NAY — dùng chung giữa {@link #quetVao} và {@link #xemTruoc}. */
     private java.util.Optional<CheckIn> timLuotDangMoCungNgay(Long memberId) {
         return checkInRepo.timCacLuotDangMoThucSu(memberId).stream()
-                .filter(luotCu -> luotCu.getCheckedInAt().toLocalDate().equals(LocalDate.now()))
+                .filter(luotCu -> ngayVao(luotCu).equals(LocalDate.now(MUI_GIO)))
                 .findFirst();
-    }
-
-    /**
-     * Ghi nhận dấu hiệu bất thường CÒN LẠI sau khi đã loại trường hợp "đang ở
-     * trong phòng" (trường hợp đó giờ bị chặn hẳn ở {@link #quetVao}, không tới
-     * đây nữa). Không chặn lượt vào — chỉ đánh dấu để lễ tân chú ý và để hệ
-     * thống thống kê. Quyết định cuối vẫn thuộc về người đứng quầy.
-     */
-    private void phatHienBatThuong(CheckIn c, Member m) {
-        // Quét lại quá nhanh SAU KHI ĐÃ CHECKOUT lượt trước — phải tính từ lúc RA
-        // (checkedOutAt), không phải lúc VÀO (checkedInAt), nếu không một người tập lâu
-        // (vài tiếng) rồi chuyền thẻ ra ngay sau khi ra sẽ không bị phát hiện, vì khoảng
-        // cách tính từ lúc vào luôn lớn hơn ngưỡng dù họ vừa ra cửa chưa đầy 1 phút.
-        int phutChongQuetLai = settings.getInt("checkin.duplicate-scan-window-minutes", 30);
-        checkInRepo.findFirstByMemberIdOrderByCheckedInAtDesc(m.getId()).ifPresent(luotCu -> {
-            if (luotCu.getCheckedOutAt() == null) {
-                return; // lượt đang mở đã bị chặn hẳn ở bước "đang trong phòng", không tính ở đây
-            }
-            long phut = Duration.between(luotCu.getCheckedOutAt(), OffsetDateTime.now()).toMinutes();
-            if (phut < phutChongQuetLai) {
-                c.setIncidentType(IncidentType.ANTI_PASSBACK);
-                c.setIncidentNote("Quét lại sau " + phut + " phút kể từ lúc Checkout lượt trước");
-            }
-        });
     }
 
     /**
@@ -223,10 +206,6 @@ public class CheckInService {
                 .filter(x -> x.getDeletedAt() == null)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy hội viên"));
 
-        if (m.getStatus() == MemberStatus.BLACKLISTED) {
-            return CheckInPreviewResponse.of(m, CheckInResult.DENIED_SUSPECT, null);
-        }
-
         if (timLuotDangMoCungNgay(m.getId()).isPresent()) {
             return CheckInPreviewResponse.of(m, CheckInResult.DENIED_ALREADY_INSIDE, null);
         }
@@ -236,17 +215,18 @@ public class CheckInService {
         TrangThaiHopDong tt = xacDinhTrangThaiHopDong(hopDongs, LocalDate.now());
 
         if (tt.dangChay() == null) {
-            if (tt.dangBaoLuu()) {
-                return CheckInPreviewResponse.of(m, CheckInResult.DENIED_FROZEN, null);
-            } else if (tt.choThanhToan() != null) {
+            if (tt.choThanhToan() != null) {
                 return CheckInPreviewResponse.of(m, CheckInResult.DENIED_UNPAID, tt.choThanhToan());
             } else {
                 return CheckInPreviewResponse.of(m, CheckInResult.DENIED_EXPIRED, null);
             }
         }
 
-        return CheckInPreviewResponse.of(m,
+        var preview = CheckInPreviewResponse.of(m,
                 tt.conNo() ? CheckInResult.DENIED_UNPAID : CheckInResult.ALLOWED, tt.dangChay());
+        return tt.moLaiBaoLuu() && !tt.conNo()
+                ? preview.voiThongBao("Mời vào tập — gói đang bảo lưu, vào tập sẽ kết thúc bảo lưu từ hôm nay")
+                : preview;
     }
 
     /**
@@ -296,7 +276,6 @@ public class CheckInService {
 
         CheckIn c = new CheckIn();
         c.setMember(m);
-        c.setMethod(CheckInMethod.QR_DYNAMIC);
         userRepo.findById(leTanUserId).ifPresent(c::setVerifiedBy);
         c.setResult(CheckInResult.DENIED_MANUAL);
         c.setIncidentNote(lyDo);
@@ -353,7 +332,6 @@ public class CheckInService {
                         "Không có lượt vào nào đang mở"));
 
         c.setCheckedOutAt(OffsetDateTime.now());
-        c.setAutoClosed(false);
         return CheckInResponse.from(c);
     }
 
@@ -363,11 +341,15 @@ public class CheckInService {
      * <p>Không có việc này thì hôm sau hội viên quét vào, hệ thống thấy "đang ở
      * trong phòng mà lại vào" và báo nghi gian lận sai — cảnh báo kêu liên tục
      * sẽ mất hết giá trị.
+     *
+     * <p>Job chạy lúc 23:00, sau giờ đóng cửa, nên mốc để xét "quên Checkout" là LÚC NÀY:
+     * mọi lượt còn mở, kể cả lượt vào trong chính hôm nay, đều là quên quét ra. Mốc cũ là
+     * đầu ngày hôm nay làm lượt hôm nay không bị đóng, hội viên bị tính "đang trong phòng"
+     * suốt đêm và sai danh sách "ai đang ở trong phòng" cho tới 23:00 hôm sau.
      */
     @Transactional
     public int tuDongDongLuotQuenQuetRa() {
-        var dauNgayHomNay = OffsetDateTime.now().with(LocalTime.MIN);
-        List<CheckIn> quenQuet = checkInRepo.timLuotQuenCheckOut(dauNgayHomNay);
+        List<CheckIn> quenQuet = checkInRepo.timLuotQuenCheckOut(OffsetDateTime.now());
 
         LocalTime gioDongCua = settings.getLocalTime("gym.closing-time", LocalTime.of(22, 30));
         quenQuet.forEach(c -> dongLuotQuen(c, gioDongCua));
@@ -391,17 +373,24 @@ public class CheckInService {
      * Chốt lại ở đây mỗi lần có tương tác để không phải phụ thuộc hoàn toàn vào cron.
      */
     private void dongLuotMoTuNgayTruoc(Long memberId) {
-        LocalDate homNay = LocalDate.now();
+        LocalDate homNay = LocalDate.now(MUI_GIO);
         LocalTime gioDongCua = settings.getLocalTime("gym.closing-time", LocalTime.of(22, 30));
         checkInRepo.timCacLuotDangMoThucSu(memberId).stream()
-                .filter(c -> c.getCheckedInAt().toLocalDate().isBefore(homNay))
+                .filter(c -> ngayVao(c).isBefore(homNay))
                 .forEach(c -> dongLuotQuen(c, gioDongCua));
     }
 
     /** Đóng một lượt quên Checkout bằng giờ đóng cửa của ĐÚNG NGÀY hội viên vào, không phải hôm nay. */
     private void dongLuotQuen(CheckIn c, LocalTime gioDongCua) {
-        c.setCheckedOutAt(c.getCheckedInAt().with(gioDongCua));
-        c.setAutoClosed(true);
+        // Đổi sang giờ Việt Nam TRƯỚC khi áp giờ đóng cửa: giá trị đọc từ CSDL có thể mang
+        // offset UTC, áp thẳng 22:30 vào đó sẽ ra 22:30 UTC = 05:30 sáng hôm sau giờ Việt Nam.
+        c.setCheckedOutAt(c.getCheckedInAt().atZoneSameInstant(MUI_GIO)
+                .with(gioDongCua).toOffsetDateTime());
+    }
+
+    /** Ngày hội viên vào, tính theo giờ Việt Nam (không phụ thuộc offset của giá trị đọc từ CSDL). */
+    private static LocalDate ngayVao(CheckIn c) {
+        return c.getCheckedInAt().atZoneSameInstant(MUI_GIO).toLocalDate();
     }
 
     // ---------------------------------------------------------------- truy vấn
@@ -421,9 +410,8 @@ public class CheckInService {
     private CheckInResponse ghiNhan(CheckIn c) {
         CheckIn daLuu = checkInRepo.save(c);
         if (c.getResult() != CheckInResult.ALLOWED) {
-            log.info("Check-in #{}: {} — hội viên {}{}",
-                    daLuu.getId(), c.getResult(), c.getMember().getMemberCode(),
-                    c.getIncidentType() == null ? "" : " (" + c.getIncidentType() + ")");
+            log.info("Check-in #{}: {} — hội viên {}",
+                    daLuu.getId(), c.getResult(), c.getMember().getMemberCode());
         }
         return CheckInResponse.from(daLuu);
     }

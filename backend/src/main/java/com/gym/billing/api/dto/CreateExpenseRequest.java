@@ -28,8 +28,5 @@ public record CreateExpenseRequest(
         @NotNull(message = "Vui lòng chọn hình thức thanh toán")
         PaymentMethod paymentMethod,
 
-        @Size(max = 500, message = "Link chứng từ không quá 500 ký tự")
-        String receiptUrl,
-
         String note
 ) {}

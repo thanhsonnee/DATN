@@ -3,7 +3,6 @@ package com.gym.identity.service;
 import com.gym.identity.api.dto.EmployeeBriefResponse;
 import com.gym.identity.api.dto.TrainerResponse;
 import com.gym.identity.domain.Department;
-import com.gym.identity.domain.EmployeeStatus;
 import com.gym.identity.repository.EmployeeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,7 +28,7 @@ public class EmployeeLookupService {
         // level chỉ được gán cho huấn luyện viên thật (xem DemoAccountSeeder) — nhân sự
         // quản lý/hành chính dù cùng phòng ban TRAINING vẫn không có level, nên loại ra.
         return employeeRepo.findByDepartmentAndDeletedAtIsNull(Department.TRAINING).stream()
-                .filter(e -> e.getStatus() == EmployeeStatus.ACTIVE && e.getLevel() != null)
+                .filter(e -> e.getLevel() != null)
                 .map(TrainerResponse::from)
                 .toList();
     }
@@ -38,7 +37,6 @@ public class EmployeeLookupService {
     @Transactional(readOnly = true)
     public List<EmployeeBriefResponse> sales() {
         return employeeRepo.findByDepartmentAndDeletedAtIsNull(Department.SALES).stream()
-                .filter(e -> e.getStatus() == EmployeeStatus.ACTIVE)
                 .map(EmployeeBriefResponse::from)
                 .toList();
     }

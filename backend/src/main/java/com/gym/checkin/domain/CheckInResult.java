@@ -14,4 +14,4 @@ package com.gym.checkin.domain;
  * (khong phai quet vao that), luon kem ly do bat buoc trong {@code incidentNote}. Xem
  * {@link com.gym.checkin.service.CheckInService#tuChoiYeuCauTuCheckIn}.
  */
-public enum CheckInResult { ALLOWED, ALLOWED_OVERRIDE, DENIED_EXPIRED, DENIED_FROZEN, DENIED_UNPAID, DENIED_NOT_FOUND, DENIED_SUSPECT, DENIED_ALREADY_INSIDE, DENIED_MANUAL }
+public enum CheckInResult { ALLOWED, DENIED_EXPIRED, DENIED_FROZEN, DENIED_UNPAID, DENIED_NOT_FOUND, DENIED_ALREADY_INSIDE, DENIED_MANUAL }

@@ -1,8 +1,6 @@
 package com.gym.training.service;
 
 import com.gym.common.exception.ApiException;
-import com.gym.identity.domain.User;
-import com.gym.identity.repository.UserRepository;
 import com.gym.membership.domain.Registration;
 import com.gym.membership.repository.RegistrationRepository;
 import com.gym.training.domain.*;
@@ -44,7 +42,6 @@ public class SessionCreditLedgerService {
 
     private final SessionCreditRepository ledgerRepo;
     private final RegistrationRepository registrationRepo;
-    private final UserRepository userRepo;
 
     // ------------------------------------------------------------- ghi bút toán
 
@@ -59,7 +56,7 @@ public class SessionCreditLedgerService {
         }
         return ghiButToan(registration, LedgerEntryType.GRANT, soBuoi,
                 LedgerSourceType.REGISTRATION, registration.getId(),
-                "Kích hoạt hợp đồng " + registration.getRegistrationCode(), null);
+                "Kích hoạt hợp đồng " + registration.getRegistrationCode());
     }
 
     /**
@@ -78,14 +75,7 @@ public class SessionCreditLedgerService {
         }
         return ghiButToan(registration, LedgerEntryType.CONSUME, -1,
                 LedgerSourceType.PT_SESSION, ptSessionId,
-                "Hoàn thành buổi tập #" + ptSessionId, null);
-    }
-
-    /** Hoàn lại buổi khi hủy đúng hạn. */
-    @Transactional
-    public SessionCreditEntry hoanBuoi(Registration registration, Long ptSessionId, String lyDo) {
-        return ghiButToan(registration, LedgerEntryType.REFUND, 1,
-                LedgerSourceType.PT_SESSION, ptSessionId, lyDo, null);
+                "Hoàn thành buổi tập #" + ptSessionId);
     }
 
     /**
@@ -103,33 +93,7 @@ public class SessionCreditLedgerService {
         return ghiButToan(registration, LedgerEntryType.EXPIRE, -soDu,
                 LedgerSourceType.EXPIRY_JOB, registration.getId(),
                 "Hợp đồng hết hạn ngày " + registration.getEndDate()
-                        + ", thu hồi " + soDu + " buổi chưa dùng", null);
-    }
-
-    /**
-     * Điều chỉnh thủ công — loại bút toán DUY NHẤT do con người quyết định.
-     *
-     * <p>Vì thế bắt buộc phải có lý do và người thực hiện: khi kiểm toán, đây là
-     * chỗ duy nhất số dư thay đổi mà không do sự kiện nghiệp vụ nào sinh ra.
-     */
-    @Transactional
-    public SessionCreditEntry dieuChinh(Registration registration, int delta,
-                                        String lyDo, Long nguoiThucHienId) {
-        if (delta == 0) {
-            throw ApiException.badRequest("INVALID_ADJUST", "Số buổi điều chỉnh phải khác 0");
-        }
-        if (lyDo == null || lyDo.isBlank()) {
-            throw ApiException.badRequest("REASON_REQUIRED",
-                    "Điều chỉnh thủ công bắt buộc ghi lý do");
-        }
-        User nguoiThucHien = userRepo.findById(nguoiThucHienId)
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy người thực hiện"));
-
-        log.warn("Điều chỉnh thủ công sổ cái: hợp đồng={} delta={} người={} lý do={}",
-                registration.getRegistrationCode(), delta, nguoiThucHienId, lyDo);
-
-        return ghiButToan(registration, LedgerEntryType.ADJUST, delta,
-                LedgerSourceType.MANUAL, null, lyDo, nguoiThucHien);
+                        + ", thu hồi " + soDu + " buổi chưa dùng");
     }
 
     // ---------------------------------------------------------------- truy vấn
@@ -187,8 +151,7 @@ public class SessionCreditLedgerService {
                                             int delta,
                                             LedgerSourceType sourceType,
                                             Long sourceId,
-                                            String reason,
-                                            User createdBy) {
+                                            String reason) {
 
         // KHÓA DÒNG HỢP ĐỒNG trước, buộc mọi luồng ghi sổ cái của hợp đồng này
         // phải xếp hàng. Không khóa bút toán cuối vì cách đó KHÔNG chặn được việc
@@ -218,7 +181,6 @@ public class SessionCreditLedgerService {
         entry.setSourceType(sourceType);
         entry.setSourceId(sourceId);
         entry.setReason(reason);
-        entry.setCreatedBy(createdBy);
 
         entry = ledgerRepo.save(entry);
 

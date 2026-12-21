@@ -53,7 +53,6 @@ public class DemoDataSeeder {
         m.setSessionCount(sessions);
         m.setPrice(BigDecimal.valueOf(price));
         m.setMaxFreezeDays(freezeDays);
-        m.setIsRefundable(freezeDays > 0);
         m.setDisplayOrder(order);
         return m;
     }
@@ -65,12 +64,11 @@ public class DemoDataSeeder {
         return m;
     }
 
-    /** Gói kết hợp BẮT BUỘC khai tỷ lệ giá trị phần PT, nếu không CSDL sẽ từ chối. */
+    /** Gói kết hợp: vừa có thời hạn vừa có số buổi PT. */
     private Membership combo() {
         Membership m = pkg("COMBO-12M-PT24", "Combo 12 tháng + PT 24 buổi",
                 PackageType.HYBRID, 365, 24, 11_500_000, 30, 8);
         m.setIncludesTrainer(true);
-        m.setPtValueRatio(new BigDecimal("0.700"));
         return m;
     }
 }

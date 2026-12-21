@@ -1,6 +1,5 @@
 package com.gym.training.domain;
 
-import com.gym.identity.domain.User;
 import com.gym.membership.domain.Registration;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -15,8 +14,8 @@ import java.time.OffsetDateTime;
  *
  * <p><b>Bảng này CHỈ ĐƯỢC GHI THÊM.</b> Trigger ở tầng cơ sở dữ liệu chặn mọi
  * lệnh sửa và xóa, nên entity cố tình không có phương thức nào cho phép thay đổi
- * bút toán đã ghi. Muốn sửa sai thì ghi một bút toán {@code ADJUST} mới — vết cũ
- * được giữ nguyên để truy vết.
+ * bút toán đã ghi. Bút toán đã ghi không bao giờ bị thay đổi, nên mọi biến
+ * động đều truy vết được.
  *
  * <p>Số dư buổi tập không phải một cột bị ghi đè, mà là <b>tổng cộng dồn</b> của
  * mọi bút toán. Cột {@code balanceAfter} lưu lại số dư tại từng thời điểm để đối
@@ -58,10 +57,6 @@ public class SessionCreditEntry {
 
     @Column(length = 255)
     private String reason;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "created_by")
-    private User createdBy;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     @Generated(event = EventType.INSERT)

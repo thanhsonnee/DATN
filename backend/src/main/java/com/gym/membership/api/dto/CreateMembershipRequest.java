@@ -31,12 +31,8 @@ public record CreateMembershipRequest(
 
         boolean includesTrainer,
 
-        BigDecimal ptValueRatio,
-
         @Min(value = 0, message = "Số ngày bảo lưu không được âm")
         int maxFreezeDays,
-
-        boolean isRefundable,
 
         @Size(max = 5000, message = "Mô tả không quá 5000 ký tự")
         String description,

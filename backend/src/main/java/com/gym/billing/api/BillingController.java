@@ -90,34 +90,33 @@ public class BillingController {
     public ResponseEntity<PaymentResponse> thuTien(@AuthenticationPrincipal Long userId,
                                                    @Valid @RequestBody ThuTienRequest req) {
         var p = billing.thuTien(req.invoiceId(), req.amount(),
-                PaymentMethod.valueOf(req.method()), userId, req.transferContent());
+                PaymentMethod.valueOf(req.method()), userId);
         return ResponseEntity.status(HttpStatus.CREATED).body(p);
-    }
-
-    @Operation(summary = "[CHƯA DÙNG] Hoàn tiền",
-            description = "Ghi bút toán ÂM trỏ về khoản thu gốc. Bắt buộc có lý do và người "
-                        + "duyệt. Backend đã hoàn chỉnh và có test, nhưng CHƯA có màn hình nào "
-                        + "ở frontend cho kế toán bấm hoàn tiền — đây là màn hình còn thiếu, "
-                        + "không phải endpoint thừa.")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN')")
-    @PostMapping("/payments/{id}/refund")
-    public PaymentResponse hoanTien(@PathVariable Long id,
-                                    @AuthenticationPrincipal Long userId,
-                                    @Valid @RequestBody HoanTienRequest req) {
-        return billing.hoanTien(id, req.amount(), req.reason(), userId);
     }
 
     // ------------------------------------------------------------ ca làm việc
 
     @Operation(summary = "Mở ca làm việc",
             description = "Phải mở ca trước khi thu tiền mặt, nếu không khoản thu sẽ nằm "
-                        + "ngoài mọi lần đối soát.")
+                        + "ngoài mọi lần đối soát. Tiền đầu ca do hệ thống tự xác định "
+                        + "(xem GET /cash-shifts/opening-balance), KHÔNG nhận từ client để "
+                        + "lễ tân không tự khai số đầu ca.")
     @PreAuthorize("hasAnyRole('RECEPTIONIST','ADMIN')")
     @PostMapping("/cash-shifts/open")
-    public ResponseEntity<CashShiftResponse> moCa(@AuthenticationPrincipal Long userId,
-                                                  @RequestBody MoCaRequest req) {
-        var ca = billing.moCa(userId, req.openingBalance());
+    public ResponseEntity<CashShiftResponse> moCa(@AuthenticationPrincipal Long userId) {
+        var ca = billing.moCa(userId);
         return ResponseEntity.status(HttpStatus.CREATED).body(ca);
+    }
+
+    @Operation(summary = "Tiền đầu ca sẽ được dùng cho ca kế tiếp",
+            description = "Nối tiếp số đếm được của ca đóng gần nhất; về 0 nếu chưa có ca nào "
+                        + "hoặc Kế toán đã xác nhận nhận tiền của ca đó. Chỉ để hiển thị — số "
+                        + "thật do hệ thống tính lại lúc mở ca.")
+    @PreAuthorize("hasAnyRole('RECEPTIONIST','ADMIN')")
+    @GetMapping("/cash-shifts/opening-balance")
+    public TienDauCaResponse tienDauCa() {
+        var t = billing.tinhTienDauCa();
+        return new TienDauCaResponse(t.soTien(), t.nguon().name());
     }
 
     @Operation(summary = "Đóng ca và đối soát tiền mặt",
@@ -153,7 +152,7 @@ public class BillingController {
     // ---------------------------------------------------------------- yêu cầu
 
     public record XacNhanGoiTapRequest(
-            @Pattern(regexp = "CASH|BANK_TRANSFER|VIETQR|CARD_POS|E_WALLET|GATEWAY",
+            @Pattern(regexp = "CASH|BANK_TRANSFER|CARD_POS|E_WALLET",
                      message = "Hình thức thanh toán không hợp lệ") String method,
 
             /**
@@ -172,15 +171,10 @@ public class BillingController {
     public record ThuTienRequest(
             @NotNull(message = "Vui lòng chọn hóa đơn") Long invoiceId,
             @NotNull @Positive(message = "Số tiền phải lớn hơn 0") BigDecimal amount,
-            @Pattern(regexp = "CASH|BANK_TRANSFER|VIETQR|CARD_POS|E_WALLET|GATEWAY",
-                     message = "Hình thức thanh toán không hợp lệ") String method,
-            @Size(max = 255) String transferContent) {}
+            @Pattern(regexp = "CASH|BANK_TRANSFER|CARD_POS|E_WALLET",
+                     message = "Hình thức thanh toán không hợp lệ") String method) {}
 
-    public record HoanTienRequest(
-            @NotNull @Positive BigDecimal amount,
-            @NotBlank(message = "Hoàn tiền bắt buộc ghi lý do") @Size(max = 255) String reason) {}
-
-    public record MoCaRequest(@PositiveOrZero BigDecimal openingBalance) {}
+    public record TienDauCaResponse(BigDecimal openingBalance, String source) {}
 
     public record DongCaRequest(
             @NotNull @PositiveOrZero BigDecimal countedCash,

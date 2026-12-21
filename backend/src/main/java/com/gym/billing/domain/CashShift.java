@@ -65,6 +65,10 @@ public class CashShift {
     @JoinColumn(name = "verified_by")
     private User verifiedBy;
 
+    /** Thời điểm Kế toán xác nhận đã nhận đủ tiền của ca. Null = chưa xác nhận. */
+    @Column(name = "verified_at")
+    private OffsetDateTime verifiedAt;
+
     @Column(columnDefinition = "text")
     private String note;
 

@@ -244,13 +244,16 @@ function LichTuanHuanLuyenVien({ buoiTaps }: { buoiTaps: PtSession[] }) {
             doiTac={dangXem.memberName}
             actions={dangXem.status === 'SCHEDULED' ? (
               <>
-                <Button variant="secondary"
-                        onClick={() => vangMat.mutate(
-                          { id: dangXem.id, noShowBy: 'MEMBER', note: 'Hội viên không đến' },
-                          { onSuccess: () => setDangXem(null) },
-                        )}>
-                  Hội viên vắng
-                </Button>
+                {/* Chỉ ghi nhận vắng mặt sau khi buổi đã kết thúc (backend cũng kiểm tra) */}
+                {new Date(dangXem.scheduledEnd) <= new Date() && (
+                  <Button variant="secondary"
+                          onClick={() => vangMat.mutate(
+                            { id: dangXem.id, noShowBy: 'MEMBER', note: 'Hội viên không đến' },
+                            { onSuccess: () => setDangXem(null) },
+                          )}>
+                    Hội viên vắng
+                  </Button>
+                )}
                 {!dangXem.trainerConfirmedAt && (
                   <Button loading={xacNhan.isPending}
                           onClick={() => xacNhan.mutate(dangXem.id, { onSuccess: () => setDangXem(null) })}>

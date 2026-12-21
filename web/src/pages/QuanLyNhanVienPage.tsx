@@ -12,7 +12,7 @@ import { EmptyState, Spinner } from '@/components/ui/Spinner'
 import { ApiError } from '@/api/client'
 import { ngay, tien } from '@/lib/format'
 import type {
-  EmployeeAccount, EmployeeRole, EmployeeSummary, EmploymentType, ResetPasswordResult, TrainerLevel,
+  EmployeeAccount, EmployeeRole, EmployeeSummary, ResetPasswordResult, TrainerLevel,
 } from '@/api/types-cde'
 
 const TEN_VAI_TRO: Record<EmployeeRole, string> = {
@@ -89,7 +89,7 @@ export function QuanLyNhanVienPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-xs text-slate-400">Vào làm {ngay(nv.startDate)}</span>
-                    <Badge tone={nv.status === 'ACTIVE' ? 'green' : nv.status === 'ON_LEAVE' ? 'amber' : 'gray'}>
+                    <Badge tone="green">
                       {TEN_PHONG_BAN[nv.department] ?? nv.department}
                     </Badge>
                     <Button variant="secondary" className="!py-1 !px-3 !text-xs" onClick={() => setDangSua(nv)}>
@@ -184,13 +184,12 @@ function HopThoaiTaoTaiKhoan({ open, onClose, onCreated }: {
   const [role, setRole] = useState<EmployeeRole>('TRAINER')
   const [position, setPosition] = useState('')
   const [level, setLevel] = useState<TrainerLevel | ''>('')
-  const [employmentType, setEmploymentType] = useState<EmploymentType | ''>('')
   const [baseSalary, setBaseSalary] = useState('')
   const [startDate, setStartDate] = useState('')
 
   const resetForm = () => {
     setFullName(''); setPhone(''); setEmail(''); setRole('TRAINER')
-    setPosition(''); setLevel(''); setEmploymentType(''); setBaseSalary(''); setStartDate('')
+    setPosition(''); setLevel(''); setBaseSalary(''); setStartDate('')
   }
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -206,7 +205,6 @@ function HopThoaiTaoTaiKhoan({ open, onClose, onCreated }: {
         role,
         position: position.trim() || undefined,
         level: role === 'TRAINER' ? (level || undefined) : undefined,
-        employmentType: employmentType || undefined,
         baseSalary: baseSalary ? Number(baseSalary) : undefined,
         startDate: startDate || undefined,
       },
@@ -271,22 +269,9 @@ function HopThoaiTaoTaiKhoan({ open, onClose, onCreated }: {
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Input label="Chức danh (tùy chọn)" value={position}
-                 onChange={(e) => setPosition(e.target.value)}
-                 placeholder="Huấn luyện viên cá nhân" />
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Hình thức làm việc</label>
-            <select value={employmentType}
-                    onChange={(e) => setEmploymentType(e.target.value as EmploymentType | '')}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-              <option value="">-- Chưa rõ --</option>
-              <option value="FULL_TIME">Toàn thời gian</option>
-              <option value="PART_TIME">Bán thời gian</option>
-              <option value="FREELANCE">Cộng tác viên</option>
-            </select>
-          </div>
-        </div>
+        <Input label="Chức danh (tùy chọn)" value={position}
+               onChange={(e) => setPosition(e.target.value)}
+               placeholder="Huấn luyện viên cá nhân" />
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Input label="Lương cứng (VND, tùy chọn)" type="number" min={0} value={baseSalary}

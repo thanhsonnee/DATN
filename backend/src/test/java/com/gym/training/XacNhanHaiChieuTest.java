@@ -75,7 +75,11 @@ class XacNhanHaiChieuTest {
 
         tokenLeTan = dangKy("Vu Thi Mai", "0987654321");
         doiVaiTro("0987654321", "RECEPTIONIST");
+        taoHoSoNhanVien("0987654321", "EM-018", "FRONT_DESK");
         tokenLeTan = dangNhap("0987654321");
+        // Mọi khoản thu (kể cả chuyển khoản) phải thuộc một ca nên lễ tân mở ca trước
+        given().header(auth(tokenLeTan))
+                .when().post("/billing/cash-shifts/open").then().statusCode(201);
 
         registrationId = muaVaKichHoatGoiPT();
     }
@@ -218,16 +222,12 @@ class XacNhanHaiChieuTest {
     @Test
     @DisplayName("Hết buổi thì không đặt lịch mới được")
     void hetBuoiKhongDatLich() {
-        // Điều chỉnh sổ cái về 0 bằng quyền quản trị viên
-        String tokenAdmin = dangKy("Quan tri", "0999888777");
-        doiVaiTro("0999888777", "ADMIN");
-        tokenAdmin = dangNhap("0999888777");
-
-        given().contentType(ContentType.JSON).header(auth(tokenAdmin))
-                .body(Map.of("delta", -12, "reason", "Dua ve 0 de kiem thu"))
-                .when().post("/registrations/" + registrationId + "/credit-ledger/adjust")
-                .then().statusCode(200)
-                .body("soDuHienTai", equalTo(0));
+        // Đưa số dư về 0 bằng một bút toán EXPIRE ghi thẳng vào sổ cái
+        jdbc.update("INSERT INTO session_credit_ledger(registration_id, entry_type, delta, "
+                  + "balance_after, source_type, source_id, reason) "
+                  + "VALUES (?, 'EXPIRE', -12, 0, 'EXPIRY_JOB', ?, 'Kiem thu: het buoi')",
+                registrationId, registrationId);
+        assertThat(soDu()).isZero();
 
         given().contentType(ContentType.JSON).header(auth(tokenHoiVien))
                 .body(bodyDatLich())
@@ -242,6 +242,7 @@ class XacNhanHaiChieuTest {
     @DisplayName("Hội viên vắng mặt thì mất buổi")
     void hoiVienVangMatThiMatBuoi() {
         int sessionId = datLichVaDuyet();
+        doiBuoiVeQuaKhu(sessionId);
 
         given().contentType(ContentType.JSON).header(auth(tokenPT))
                 .body(Map.of("noShowBy", "MEMBER", "note", "Goi dien khong nghe may"))
@@ -257,6 +258,7 @@ class XacNhanHaiChieuTest {
     @DisplayName("Huấn luyện viên vắng mặt thì hội viên KHÔNG mất buổi")
     void ptVangMatThiHoiVienKhongMatBuoi() {
         int sessionId = datLichVaDuyet();
+        doiBuoiVeQuaKhu(sessionId);
 
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
                 .body(Map.of("noShowBy", "TRAINER", "note", "PT bao om dot xuat"))
@@ -269,17 +271,76 @@ class XacNhanHaiChieuTest {
     }
 
     @Test
-    @DisplayName("Hủy sớm không mất buổi, và ghi nhận đúng là không hủy muộn")
+    @DisplayName("Hội viên hủy trước giờ hẹn thì không mất buổi")
     void huySomKhongMatBuoi() {
         int sessionId = datLichVaDuyet();
 
         given().contentType(ContentType.JSON).header(auth(tokenHoiVien))
-                .body(Map.of("cancelledBy", "MEMBER", "reason", "Ban dot xuat"))
+                .body(Map.of("reason", "Ban dot xuat"))
                 .when().post("/pt-sessions/" + sessionId + "/cancel")
                 .then().statusCode(200)
                 .body("status", equalTo("CANCELLED"))
-                .body("isLateCancel", equalTo(false));
+                .body("cancelledBy", equalTo("MEMBER"));
 
+        assertThat(soDu()).isEqualTo(12);
+    }
+
+    @Test
+    @DisplayName("Huấn luyện viên của buổi hủy được, bên hủy ghi nhận là TRAINER và hội viên không mất buổi")
+    void ptHuyBuoiCuaMinh() {
+        int sessionId = datLichVaDuyet();
+
+        given().contentType(ContentType.JSON).header(auth(tokenPT))
+                .body(Map.of("reason", "PT ban lich"))
+                .when().post("/pt-sessions/" + sessionId + "/cancel")
+                .then().statusCode(200)
+                .body("status", equalTo("CANCELLED"))
+                .body("cancelledBy", equalTo("TRAINER"));
+
+        assertThat(soDu()).isEqualTo(12);
+    }
+
+    @Test
+    @DisplayName("Người không thuộc buổi tập (lễ tân) không hủy hộ được")
+    void nguoiLaKhongHuyDuocBuoi() {
+        int sessionId = datLichVaDuyet();
+
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("reason", "Huy ho"))
+                .when().post("/pt-sessions/" + sessionId + "/cancel")
+                .then().statusCode(403)
+                .body("code", equalTo("NOT_YOUR_SESSION"));
+
+        assertThat(trangThai(sessionId)).isEqualTo("SCHEDULED");
+    }
+
+    @Test
+    @DisplayName("Buổi đã tới giờ bắt đầu thì không hủy được nữa")
+    void huyKhiBuoiDaBatDauBiChan() {
+        int sessionId = datLichVaDuyet();
+        doiBuoiVeQuaKhu(sessionId);
+
+        given().contentType(ContentType.JSON).header(auth(tokenHoiVien))
+                .body(Map.of("reason", "Muon roi"))
+                .when().post("/pt-sessions/" + sessionId + "/cancel")
+                .then().statusCode(400)
+                .body("code", equalTo("SESSION_ALREADY_STARTED"));
+
+        assertThat(trangThai(sessionId)).isEqualTo("SCHEDULED");
+    }
+
+    @Test
+    @DisplayName("Buổi chưa kết thúc thì chưa ghi nhận vắng mặt được")
+    void vangMatKhiBuoiChuaKetThucBiChan() {
+        int sessionId = datLichVaDuyet();
+
+        given().contentType(ContentType.JSON).header(auth(tokenPT))
+                .body(Map.of("noShowBy", "MEMBER", "note", "Chua toi gio"))
+                .when().post("/pt-sessions/" + sessionId + "/no-show")
+                .then().statusCode(400)
+                .body("code", equalTo("SESSION_NOT_ENDED"));
+
+        assertThat(trangThai(sessionId)).isEqualTo("SCHEDULED");
         assertThat(soDu()).isEqualTo(12);
     }
 
@@ -306,17 +367,6 @@ class XacNhanHaiChieuTest {
                 .body("lichSu[1].sourceId", equalTo(s1));
     }
 
-    @Test
-    @DisplayName("Chỉ quản trị viên mới điều chỉnh thủ công được sổ cái")
-    void chiAdminDieuChinhDuoc() {
-        given().contentType(ContentType.JSON).header(auth(tokenHoiVien))
-                .body(Map.of("delta", 100, "reason", "Tu cong them buoi"))
-                .when().post("/registrations/" + registrationId + "/credit-ledger/adjust")
-                .then().statusCode(403);
-
-        assertThat(soDu()).isEqualTo(12);
-    }
-
     // ==================================================== tiện ích
 
     private int soDu() {
@@ -329,6 +379,12 @@ class XacNhanHaiChieuTest {
         return given().header(auth(tokenHoiVien))
                 .when().get("/pt-sessions/" + sessionId)
                 .then().statusCode(200).extract().path("status");
+    }
+
+    /** Dời buổi về quá khứ (đã kết thúc) để kiểm thử các quy tắc về thời gian. */
+    private void doiBuoiVeQuaKhu(int sessionId) {
+        jdbc.update("UPDATE pt_sessions SET scheduled_start = now() - interval '2 hours', "
+                  + "scheduled_end = now() - interval '1 hour' WHERE id = ?", sessionId);
     }
 
     private Map<String, Object> bodyDatLich() {
@@ -399,7 +455,8 @@ class XacNhanHaiChieuTest {
         Long personId = jdbc.queryForObject(
                 "SELECT person_id FROM users WHERE username = ?", Long.class, sdt);
         jdbc.update("INSERT INTO employees(person_id, employee_code, department, start_date, level) "
-                  + "VALUES (?, ?, ?, CURRENT_DATE, 'SENIOR')", personId, maNhanVien, phongBan);
+                  + "VALUES (?, ?, ?, CURRENT_DATE, CASE WHEN ?::varchar = 'TRAINING' THEN 'SENIOR' END)",
+                personId, maNhanVien, phongBan, phongBan);
     }
 
     private Header auth(String token) {

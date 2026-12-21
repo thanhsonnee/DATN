@@ -134,7 +134,7 @@ export function BuoiTapPage() {
             <Button variant="secondary" onClick={() => setHuyBuoiId(null)}>Đóng</Button>
             <Button variant="danger" loading={huyBuoi.isPending}
                     onClick={() => huyBuoiId && huyBuoi.mutate(
-                      { id: huyBuoiId, cancelledBy: 'MEMBER', reason: lyDoHuy },
+                      { id: huyBuoiId, reason: lyDoHuy },
                       { onSuccess: () => { setHuyBuoiId(null); setLyDoHuy('') } })}>
               Xác nhận hủy
             </Button>

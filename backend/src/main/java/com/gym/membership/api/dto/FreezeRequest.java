@@ -20,9 +20,5 @@ public record FreezeRequest(
         String reason,
 
         @Pattern(regexp = "PERSONAL|MEDICAL|TRAVEL|OTHER", message = "Loại lý do không hợp lệ")
-        String reasonType,
-
-        /** Key ảnh giấy tờ y tế trong MinIO, dùng khi lý do là MEDICAL. */
-        @Size(max = 500)
-        String attachmentKey
+        String reasonType
 ) {}

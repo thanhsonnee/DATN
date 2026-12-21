@@ -46,12 +46,10 @@ export function AdminDashboardPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Doanh thu tháng này" subtitle="Đối chiếu dòng tiền thực thu và doanh thu dồn tích" />
+        <CardHeader title="Doanh thu tháng này" subtitle="Tổng các khoản đã thu trong tháng và công nợ còn lại" />
         <CardBody>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <O nhan="Tiền mặt/chuyển khoản đã thu" giaTri={tien(dt.cashCollectedThisMonth)} mau="text-emerald-700" />
-            <O nhan="Doanh thu ghi nhận (dồn tích)" giaTri={tien(dt.accrualRecognizedThisMonth)} />
-            <O nhan="Doanh thu chưa ghi nhận" giaTri={tien(dt.deferredRevenueThisMonth)} mau="text-slate-500" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <O nhan="Doanh thu tháng này" giaTri={tien(dt.revenueThisMonth)} mau="text-emerald-700" />
             <O nhan={`Công nợ quá hạn (${dt.unpaidOverdueCount} hóa đơn)`}
                giaTri={tien(dt.unpaidOverdueAmount)}
                mau={dt.unpaidOverdueCount > 0 ? 'text-red-700' : undefined} />
@@ -60,9 +58,7 @@ export function AdminDashboardPage() {
             <BieuDoSoSanh
               dinhDangGiaTri={(v) => tien(v)}
               duLieu={[
-                { nhan: 'Tiền mặt/chuyển khoản đã thu', giaTri: dt.cashCollectedThisMonth, mau: 'thanhcong' },
-                { nhan: 'Doanh thu ghi nhận (dồn tích)', giaTri: dt.accrualRecognizedThisMonth },
-                { nhan: 'Doanh thu chưa ghi nhận', giaTri: dt.deferredRevenueThisMonth, mau: 'default' },
+                { nhan: 'Doanh thu tháng này', giaTri: dt.revenueThisMonth, mau: 'thanhcong' },
                 { nhan: 'Công nợ quá hạn', giaTri: dt.unpaidOverdueAmount,
                   mau: dt.unpaidOverdueCount > 0 ? 'nguyhiem' : 'default' },
               ]}

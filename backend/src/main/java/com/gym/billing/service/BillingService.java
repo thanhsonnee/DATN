@@ -53,7 +53,6 @@ public class BillingService {
     private final EmployeeRepository employeeRepo;
     private final UserRepository userRepo;
     private final RegistrationService registrationService;
-    private final RevenueRecognitionService revenueRecognitionService;
     private final CodeGenerator codeGenerator;
 
     // ---------------------------------------------------------------- hóa đơn
@@ -84,7 +83,6 @@ public class BillingService {
         inv.setTotalAmount(r.getFinalPrice());
         inv.setStatus(InvoiceStatus.UNPAID);
         inv.setDueDate(hanThanhToan);
-        userRepo.findById(actorUserId).ifPresent(inv::setIssuedBy);
 
         inv = invoiceRepo.save(inv);
         log.info("Xuất hóa đơn {} cho hợp đồng {}: {} đ",
@@ -96,7 +94,7 @@ public class BillingService {
      * Xác nhận gói tập — thao tác MỘT LẦN BẤM cho lễ tân, gộp xuất hóa đơn và
      * thu đủ tiền vào cùng một giao dịch.
      *
-     * <p>"Hóa đơn" vẫn tồn tại bên dưới (cần cho sổ công nợ và hoàn tiền của kế
+     * <p>"Hóa đơn" vẫn tồn tại bên dưới (cần cho sổ công nợ của kế
      * toán), nhưng lễ tân không cần biết khái niệm đó — chỉ cần bấm xác nhận
      * sau khi đã cầm tiền hoặc thấy tiền về tài khoản.
      *
@@ -126,7 +124,7 @@ public class BillingService {
         // để hóa đơn ở PARTIALLY_PAID và KHÔNG kích hoạt hợp đồng khi chưa đủ.
         BigDecimal soTien = soTienThu != null ? soTienThu : conNo;
 
-        thuTien(invoiceId, soTien, hinhThuc, actorUserId, null);
+        thuTien(invoiceId, soTien, hinhThuc, actorUserId);
         return registrationService.getById(registrationId);
     }
 
@@ -135,14 +133,15 @@ public class BillingService {
     /**
      * Ghi nhận một khoản thu.
      *
-     * <p>Thu tiền mặt bắt buộc có ca làm việc đang mở — nếu không, tiền sẽ nằm
-     * ngoài mọi lần đối soát. Chuyển khoản không cần vì có sao kê ngân hàng.
+     * <p>Mọi khoản thu (tiền mặt hay chuyển khoản...) bắt buộc có ca làm việc đang
+     * mở của người thu — nếu không, khoản thu sẽ nằm ngoài mọi lần đối soát. Riêng
+     * số tiền mặt kỳ vọng của ca chỉ cộng các khoản CASH.
      *
      * <p>Khi hóa đơn được thu đủ, hợp đồng tự kích hoạt và sổ cái tự được cấp buổi.
      */
     @Transactional
     public PaymentResponse thuTien(Long invoiceId, BigDecimal soTien, PaymentMethod hinhThuc,
-                           Long actorUserId, String noiDungChuyenKhoan) {
+                           Long actorUserId) {
 
         // Khóa dòng hóa đơn ngay từ đầu: nếu không, hai khoản thu đồng thời đều có
         // thể đọc cùng số nợ còn lại trước khi khoản kia kịp ghi, nên mỗi khoản
@@ -175,18 +174,14 @@ public class BillingService {
         p.setPaymentNo(codeGenerator.nextPaymentNo());
         p.setMember(inv.getMember());
         p.setInvoice(inv);
-        p.setPaymentType(PaymentType.PAYMENT);
         p.setMethod(hinhThuc);
         p.setAmount(tien);
         p.setStatus(PaymentStatus.SUCCEEDED);
         p.setPaidAt(OffsetDateTime.now());
-        p.setTransferContent(noiDungChuyenKhoan);
         p.setReceivedBy(actor);
 
-        // Tiền mặt PHẢI gắn ca đang mở, nếu không sẽ lọt ngoài đối soát
-        if (hinhThuc == PaymentMethod.CASH) {
-            p.setCashShift(caDangMoCuaNhanVien(actor));
-        }
+        // MỌI khoản thu phải gắn ca đang mở của người thu, nếu không sẽ lọt ngoài đối soát
+        p.setCashShift(caDangMoCuaNhanVien(actor));
 
         p = paymentRepo.save(p);
         capNhatHoaDonSauKhiThu(inv);
@@ -199,7 +194,7 @@ public class BillingService {
      * Cập nhật hóa đơn sau mỗi khoản thu, và kích hoạt hợp đồng khi đã thu đủ.
      *
      * <p>Tính lại tổng đã thu từ danh sách khoản thu chứ không cộng dồn vào cột
-     * cũ: cách này tự sửa được nếu có khoản thu bị bổ sung hoặc hoàn lại về sau.
+     * cũ: cách này tự sửa được nếu có khoản thu bị bổ sung về sau.
      */
     private void capNhatHoaDonSauKhiThu(Invoice inv) {
         BigDecimal daThu = paymentRepo.tongDaThu(inv.getId(), PaymentStatus.SUCCEEDED);
@@ -207,7 +202,6 @@ public class BillingService {
 
         if (inv.daThuDu()) {
             inv.setStatus(InvoiceStatus.PAID);
-            inv.setPaidAt(OffsetDateTime.now());
 
             // ĐIỂM NỐI: thu đủ tiền thì hợp đồng chạy, và việc kích hoạt sẽ tự
             // cấp buổi vào sổ cái. Cùng một giao dịch nên không thể lệch nhau.
@@ -217,92 +211,36 @@ public class BillingService {
                 log.info("Thu đủ hóa đơn {} → kích hoạt hợp đồng {}",
                         inv.getInvoiceNo(), r.getRegistrationCode());
             }
-            // E3: Tự động phân bổ doanh thu theo chuẩn kế toán dồn tích
-            revenueRecognitionService.generateSchedule(r, inv);
         } else {
             inv.setStatus(InvoiceStatus.PARTIALLY_PAID);
         }
     }
 
-    /**
-     * Hoàn tiền — ghi bút toán ÂM trỏ về khoản thu gốc.
-     *
-     * <p>Bắt buộc có người duyệt và lý do: đây là thao tác làm tiền rời khỏi
-     * phòng gym, phải truy được trách nhiệm.
-     */
-    @Transactional
-    public PaymentResponse hoanTien(Long paymentGocId, BigDecimal soTienHoan, String lyDo,
-                            Long nguoiDuyetId) {
-
-        Payment goc = paymentRepo.findById(paymentGocId)
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy khoản thu gốc"));
-
-        if (goc.getPaymentType() != PaymentType.PAYMENT) {
-            throw ApiException.badRequest("NOT_A_PAYMENT", "Chỉ hoàn được khoản đã thu");
-        }
-        if (goc.getStatus() != PaymentStatus.SUCCEEDED) {
-            throw ApiException.badRequest("NOT_SUCCEEDED",
-                    "Khoản thu gốc chưa thành công, không có gì để hoàn");
-        }
-        if (lyDo == null || lyDo.isBlank()) {
-            throw ApiException.badRequest("REASON_REQUIRED", "Hoàn tiền bắt buộc ghi lý do");
-        }
-        if (soTienHoan.compareTo(goc.getAmount()) > 0) {
-            throw ApiException.badRequest("REFUND_TOO_LARGE",
-                    "Số tiền hoàn không được vượt quá khoản đã thu");
-        }
-
-        User nguoiDuyet = userRepo.findById(nguoiDuyetId)
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy người duyệt"));
-
-        Payment p = new Payment();
-        p.setPaymentNo(codeGenerator.nextPaymentNo());
-        p.setMember(goc.getMember());
-        p.setInvoice(goc.getInvoice());
-        p.setPaymentType(PaymentType.REFUND);
-        p.setMethod(goc.getMethod());
-        // ÂM: cộng dồn ra đúng số tiền phòng gym thực sự giữ lại
-        p.setAmount(soTienHoan.setScale(2, RoundingMode.HALF_UP).negate());
-        p.setStatus(PaymentStatus.SUCCEEDED);
-        p.setPaidAt(OffsetDateTime.now());
-        p.setRefundOfPayment(goc);
-        p.setRefundReason(lyDo);
-        p.setApprovedBy(nguoiDuyet);
-
-        // Tiền mặt chi ra từ KÉT CỦA QUẦY, nên gắn vào ca đang trực — không phải
-        // ca của người duyệt. Kế toán duyệt nhưng không giữ tiền mặt.
-        if (goc.getMethod() == PaymentMethod.CASH) {
-            p.setCashShift(caDangTrucQuay(nguoiDuyet));
-        }
-
-        p = paymentRepo.save(p);
-
-        Invoice inv = goc.getInvoice();
-        inv.setPaidAmount(paymentRepo.tongDaThu(inv.getId(), PaymentStatus.SUCCEEDED)
-                .setScale(2, RoundingMode.HALF_UP));
-        inv.setStatus(InvoiceStatus.REFUNDED);
-
-        log.warn("Hoàn {} đ cho khoản thu {} — lý do: {}",
-                soTienHoan, goc.getPaymentNo(), lyDo);
-        return PaymentResponse.from(p);
-    }
-
     // ------------------------------------------------------------ ca làm việc
 
-    /** Mở ca. Mỗi lễ tân chỉ được mở tối đa một ca cùng lúc. */
+    /**
+     * Mở ca. Phòng gym chỉ có một quầy thu ngân nên cả phòng chỉ có tối đa MỘT ca
+     * đang mở: lễ tân khác phải chờ ca hiện tại đóng mới mở được ca mới.
+     */
     @Transactional
-    public CashShiftResponse moCa(Long actorUserId, BigDecimal tienDauCa) {
+    public CashShiftResponse moCa(Long actorUserId) {
         Employee nv = nhanVienCuaTaiKhoan(actorUserId);
 
-        shiftRepo.findByEmployeeIdAndStatus(nv.getId(), CashShiftStatus.OPEN).ifPresent(ca -> {
-            throw ApiException.conflict("SHIFT_ALREADY_OPEN",
-                    "Bạn đang có ca mở từ " + ca.getOpenedAt() + ", phải đóng ca cũ trước");
+        shiftRepo.findFirstByStatusOrderByOpenedAtAsc(CashShiftStatus.OPEN).ifPresent(ca -> {
+            if (ca.getEmployee().getId().equals(nv.getId())) {
+                throw ApiException.conflict("SHIFT_ALREADY_OPEN",
+                        "Bạn đang có ca mở từ " + ca.getOpenedAt() + ", phải đóng ca cũ trước");
+            }
+            throw ApiException.conflict("COUNTER_SHIFT_ALREADY_OPEN",
+                    "Quầy thu ngân đang có ca mở của " + ca.getEmployee().getPerson().getFullName()
+                            + " từ " + ca.getOpenedAt() + ", phải chờ ca đó đóng mới mở được ca mới");
         });
 
         CashShift ca = new CashShift();
         ca.setEmployee(nv);
-        ca.setOpeningBalance(tienDauCa == null ? BigDecimal.ZERO
-                : tienDauCa.setScale(2, RoundingMode.HALF_UP));
+        // Tiền đầu ca do HỆ THỐNG xác định, lễ tân không tự khai — nếu không thì khai
+        // thấp số đầu ca là lấy được phần chênh mà ca vẫn "khớp sổ".
+        ca.setOpeningBalance(tinhTienDauCa().soTien());
         ca.setStatus(CashShiftStatus.OPEN);
 
         ca = shiftRepo.save(ca);
@@ -370,24 +308,6 @@ public class BillingService {
                 .stream().map(InvoiceResponse::from).toList();
     }
 
-    /**
-     * Hủy hóa đơn khi hợp đồng gắn với nó bị hủy tự động (bỏ ngang chưa thanh toán).
-     *
-     * <p>Chỉ hủy hóa đơn CHƯA thu đồng nào. Nếu khách đã cọc một phần thì để kế
-     * toán xử lý tay (hoàn tiền có lý do, có người duyệt) — không tự động xóa dấu
-     * vết một khoản tiền đã thực sự về túi phòng gym.
-     */
-    @Transactional
-    public void huyHoaDonTheoHopDong(Long registrationId) {
-        invoiceRepo.findByRegistrationIdAndDeletedAtIsNull(registrationId).ifPresent(inv -> {
-            if (inv.getStatus() == InvoiceStatus.UNPAID) {
-                inv.setStatus(InvoiceStatus.CANCELLED);
-                log.info("Hủy hóa đơn {} do hợp đồng bị hủy tự động (bỏ ngang chưa thanh toán)",
-                        inv.getInvoiceNo());
-            }
-        });
-    }
-
     @Transactional(readOnly = true)
     public List<InvoiceResponse> congNo() {
         return invoiceRepo.findByStatusInAndDeletedAtIsNullOrderByDueDateAsc(
@@ -419,6 +339,41 @@ public class BillingService {
         return shiftRepo.findFirstByClosedAtIsNotNullOrderByClosedAtDescIdDesc()
                 .map(CashShiftResponse::from)
                 .orElse(null);
+    }
+
+    /** Nguồn của số tiền đầu ca, để giao diện giải thích cho lễ tân biết số này từ đâu ra. */
+    public enum NguonTienDauCa {
+        /** Chưa có ca nào đóng: quầy bắt đầu từ 0. */
+        CA_DAU_TIEN,
+        /** Nối tiếp số đếm được lúc đóng ca gần nhất, vì tiền vẫn còn ở quầy. */
+        NOI_TIEP_CA_TRUOC,
+        /** Kế toán đã xác nhận nhận tiền của ca gần nhất, quầy bắt đầu lại từ 0. */
+        KE_TOAN_DA_NHAN
+    }
+
+    public record TienDauCa(BigDecimal soTien, NguonTienDauCa nguon) {}
+
+    /**
+     * Tiền đầu ca của ca sắp mở. Quầy là chỗ duy nhất giữ tiền mặt nên số này nối tiếp
+     * ca đóng gần nhất, bất kể ai đóng:
+     * <ul>
+     *   <li>chưa có ca nào đóng: 0;</li>
+     *   <li>ca gần nhất đã được Kế toán xác nhận nhận tiền: 0 (tiền đã rời quầy);</li>
+     *   <li>còn lại: số tiền đếm được lúc đóng ca đó (tiền vẫn nằm ở quầy, kể cả khi
+     *       đã sang ngày mới — không có mốc thời gian nào tự đưa số này về 0).</li>
+     * </ul>
+     */
+    @Transactional(readOnly = true)
+    public TienDauCa tinhTienDauCa() {
+        return shiftRepo.findFirstByClosedAtIsNotNullOrderByClosedAtDescIdDesc()
+                .map(ca -> {
+                    if (ca.getVerifiedAt() != null) {
+                        return new TienDauCa(BigDecimal.ZERO.setScale(2), NguonTienDauCa.KE_TOAN_DA_NHAN);
+                    }
+                    return new TienDauCa(ca.getCountedCash().setScale(2, RoundingMode.HALF_UP),
+                            NguonTienDauCa.NOI_TIEP_CA_TRUOC);
+                })
+                .orElseGet(() -> new TienDauCa(BigDecimal.ZERO.setScale(2), NguonTienDauCa.CA_DAU_TIEN));
     }
 
     /** Ca đang mở của người đang đăng nhập. Trả {@code null} nếu chưa mở ca nào. */
@@ -455,38 +410,14 @@ public class BillingService {
                         "Tài khoản này không phải nhân viên"));
     }
 
-    /**
-     * Ca đang trực quầy, dùng khi chi tiền mặt ra khỏi két.
-     *
-     * <p>Ưu tiên ca của chính người thao tác. Nếu người đó không trực quầy
-     * (ví dụ kế toán duyệt hoàn tiền) thì lấy ca duy nhất đang mở. Có nhiều ca
-     * mở cùng lúc thì không đoán được tiền ra từ két nào, phải báo lỗi.
-     */
-    private CashShift caDangTrucQuay(User actor) {
-        var caCuaMinh = employeeRepo.findByPersonIdAndDeletedAtIsNull(actor.getPerson().getId())
-                .flatMap(nv -> shiftRepo.findByEmployeeIdAndStatus(nv.getId(), CashShiftStatus.OPEN));
-        if (caCuaMinh.isPresent()) return caCuaMinh.get();
-
-        List<CashShift> dangMo = shiftRepo.findByStatusOrderByOpenedAtDesc(CashShiftStatus.OPEN);
-        if (dangMo.isEmpty()) {
-            throw ApiException.badRequest("NO_OPEN_SHIFT",
-                    "Không có ca làm việc nào đang mở, không chi được tiền mặt");
-        }
-        if (dangMo.size() > 1) {
-            throw ApiException.badRequest("MULTIPLE_OPEN_SHIFTS",
-                    "Đang có nhiều ca mở cùng lúc, phải chỉ rõ chi tiền từ ca nào");
-        }
-        return dangMo.get(0);
-    }
-
     private CashShift caDangMoCuaNhanVien(User actor) {
         Employee nv = employeeRepo.findByPersonIdAndDeletedAtIsNull(actor.getPerson().getId())
                 .orElseThrow(() -> ApiException.forbidden("NOT_AN_EMPLOYEE",
-                        "Chỉ nhân viên mới thu được tiền mặt"));
+                        "Chỉ nhân viên mới thu được tiền"));
 
         return shiftRepo.findByEmployeeIdAndStatus(nv.getId(), CashShiftStatus.OPEN)
                 .orElseThrow(() -> ApiException.badRequest("NO_OPEN_SHIFT",
-                        "Phải mở ca làm việc trước khi thu tiền mặt, "
+                        "Phải mở ca làm việc trước khi thu tiền, "
                                 + "nếu không khoản thu sẽ nằm ngoài đối soát"));
     }
 }

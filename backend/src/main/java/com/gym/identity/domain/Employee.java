@@ -4,8 +4,6 @@ import com.gym.common.domain.BaseEntity;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,10 +29,6 @@ public class Employee extends BaseEntity {
     @Column(length = 80)
     private String position;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "employment_type", length = 20)
-    private EmploymentType employmentType;
-
     @Column(name = "base_salary", precision = 14, scale = 2)
     private BigDecimal baseSalary;
 
@@ -44,19 +38,11 @@ public class Employee extends BaseEntity {
     @Column(name = "end_date")
     private LocalDate endDate;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private EmployeeStatus status = EmployeeStatus.ACTIVE;
-
     // ---- Các trường dưới đây chỉ có nghĩa khi department = TRAINING ----
 
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private TrainerLevel level;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    private String specialties;
 
     @Column(columnDefinition = "text")
     private String bio;

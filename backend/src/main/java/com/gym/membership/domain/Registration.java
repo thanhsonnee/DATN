@@ -13,6 +13,7 @@ import org.hibernate.generator.EventType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 
 /**
  * HỢP ĐỒNG — bảng trung tâm của hệ thống.
@@ -71,10 +72,6 @@ public class Registration extends BaseEntity {
     @Column(name = "discount_reason", length = 255)
     private String discountReason;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "discount_approved_by")
-    private User discountApprovedBy;
-
     @Column(name = "final_price", nullable = false, precision = 14, scale = 2)
     private BigDecimal finalPrice;
 
@@ -90,18 +87,9 @@ public class Registration extends BaseEntity {
     @Column(name = "end_date")
     private LocalDate endDate;
 
-    @Column(name = "activated_at")
-    private OffsetDateTime activatedAt;
-
-    @Column(name = "closed_at")
-    private OffsetDateTime closedAt;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private RegistrationStatus status = RegistrationStatus.PENDING_PAYMENT;
-
-    @Column(name = "close_reason", length = 255)
-    private String closeReason;
 
     @Column(columnDefinition = "text")
     private String note;
@@ -126,9 +114,6 @@ public class Registration extends BaseEntity {
     @Column(name = "freeze_reason_type", length = 20)
     private FreezeReasonType freezeReasonType;
 
-    @Column(name = "freeze_attachment_key", length = 500)
-    private String freezeAttachmentKey;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "freeze_requested_by")
     private User freezeRequestedBy;
@@ -141,8 +126,6 @@ public class Registration extends BaseEntity {
     @Column(name = "freeze_status", length = 20)
     private FreezeStatus freezeStatus;
 
-    @Column(name = "freeze_ended_early_at")
-    private LocalDate freezeEndedEarlyAt;
 
     /** Hợp đồng có cho phép check-in vào phòng tập không. */
     public boolean allowsCheckIn() {
@@ -159,5 +142,40 @@ public class Registration extends BaseEntity {
         return (freezeStatus == FreezeStatus.APPROVED || freezeStatus == FreezeStatus.ACTIVE)
                 && freezeFromDate != null && freezeToDate != null
                 && !ngay.isBefore(freezeFromDate) && !ngay.isAfter(freezeToDate);
+    }
+
+    /**
+     * Hợp đồng đang ở trạng thái bảo lưu vào ngày {@code ngay}: hoặc đã bị job đêm chuyển
+     * sang FROZEN, hoặc còn ACTIVE nhưng ngày đó nằm trong kỳ bảo lưu đã duyệt (job chưa chạy).
+     */
+    public boolean dangBaoLuu(LocalDate ngay) {
+        return status == RegistrationStatus.FROZEN
+                || (allowsCheckIn() && dangTrongKyBaoLuu(ngay));
+    }
+
+    /**
+     * Hội viên đang bảo lưu mà đến tập: kết thúc bảo lưu từ hôm nay, hợp đồng chạy lại.
+     *
+     * <p>Lúc duyệt bảo lưu, {@code endDate} đã bị đẩy lùi đủ số ngày xin. Hội viên đến tập
+     * thì những ngày bảo lưu chưa dùng phải trả lại, nếu không họ vừa tập vừa được cộng
+     * thêm hạn. Ngày hôm nay là ngày tập nên không tính là ngày bảo lưu; ngày bảo lưu đã
+     * dùng là từ đầu kỳ tới hôm qua. Nếu đến tập ngay ngày đầu kỳ thì vẫn tính tối thiểu
+     * một ngày (ràng buộc {@code chk_freeze_range} không cho kỳ rỗng), và lượt bảo lưu
+     * duy nhất của hợp đồng coi như đã dùng.
+     *
+     * <p>Kỳ bảo lưu đã qua mà job đêm chưa kịp mở lại (status còn FROZEN) thì chỉ mở lại
+     * trạng thái, không đụng tới hạn hợp đồng.
+     */
+    public void ketThucBaoLuuSom(LocalDate homNay) {
+        if (freezeFromDate != null && freezeToDate != null && !homNay.isAfter(freezeToDate)) {
+            LocalDate ngayCuoiDaDung = homNay.isAfter(freezeFromDate) ? homNay.minusDays(1) : freezeFromDate;
+            long ngayTraLai = ChronoUnit.DAYS.between(ngayCuoiDaDung, freezeToDate);
+            if (endDate != null) {
+                endDate = endDate.minusDays(ngayTraLai);
+            }
+            freezeToDate = ngayCuoiDaDung;
+        }
+        status = RegistrationStatus.ACTIVE;
+        freezeStatus = FreezeStatus.ENDED;
     }
 }

@@ -66,8 +66,8 @@ export function useTuChoiYeuCau() {
 export function useQuetVao() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ memberId, override }: { memberId: number; override?: boolean }) =>
-      api.post<CheckInResult>('/check-ins', { memberId, override }),
+    mutationFn: ({ memberId }: { memberId: number }) =>
+      api.post<CheckInResult>('/check-ins', { memberId }),
     // Prefix 'check-ins' khớp cả 'inside' lẫn 'pending-requests' — quét vào qua
     // đường tìm kiếm cũng tự dọn hàng đợi tự check-in của đúng người đó (xử lý ở backend).
     onSuccess: () => qc.invalidateQueries({ queryKey: ['check-ins'] }),

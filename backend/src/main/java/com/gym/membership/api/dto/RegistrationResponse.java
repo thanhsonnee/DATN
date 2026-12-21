@@ -27,7 +27,6 @@ public record RegistrationResponse(
         LocalDate contractDate,
         LocalDate startDate,
         LocalDate endDate,
-        OffsetDateTime activatedAt,
         String status,
         /** Nhân viên chốt hợp đồng tại quầy — null nếu khách tự mua online. */
         Long soldById,
@@ -67,7 +66,7 @@ public record RegistrationResponse(
                 r.getPackageType().name(), r.getDurationDays(), r.getSessionsTotal(),
                 r.getMembership().getMaxFreezeDays(),
                 r.getListPrice(), r.getDiscountAmount(), r.getDiscountReason(), r.getFinalPrice(),
-                r.getContractDate(), r.getStartDate(), r.getEndDate(), r.getActivatedAt(),
+                r.getContractDate(), r.getStartDate(), r.getEndDate(),
                 r.getStatus().name(),
                 soldBy == null ? null : soldBy.getId(),
                 soldBy == null ? null : soldBy.getPerson().getFullName(),

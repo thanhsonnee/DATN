@@ -65,8 +65,6 @@ export function tenTrangThaiHopDong(status: string): string {
     ACTIVE: 'Đang hiệu lực',
     FROZEN: 'Đang bảo lưu',
     COMPLETED: 'Đã kết thúc',
-    CANCELLED: 'Đã hủy',
-    REFUNDED: 'Đã hoàn tiền',
   }
   return map[status] ?? status
 }
@@ -93,7 +91,6 @@ export function tenTrangThaiBaoLuu(status: string): string {
     REJECTED: 'Bị từ chối',
     ACTIVE: 'Đang bảo lưu',
     ENDED: 'Đã kết thúc',
-    CANCELLED: 'Đã hủy',
   }
   return map[status] ?? status
 }

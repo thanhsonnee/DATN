@@ -6,7 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Việc chạy tự động theo lịch của module hợp đồng & gói tập (A5 + A2). */
+/** Việc chạy tự động theo lịch của module hợp đồng & gói tập (A5). */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -15,7 +15,8 @@ public class RegistrationJobs {
     private final RegistrationService registrationService;
 
     /**
-     * Tự động quét và đóng các hợp đồng hết hạn (A5) cũng như hủy hợp đồng bỏ ngang sau 48h (A2).
+     * Tự động quét và đóng các hợp đồng hết hạn (A5). Hợp đồng chờ thanh toán KHÔNG bị
+     * tự hủy: phòng gym giữ khách chờ trả tiền chứ không bỏ họ.
      */
     @Scheduled(cron = "0 0 1 * * *", zone = "Asia/Ho_Chi_Minh")
     public void xuLyHopDongJob() {
@@ -29,12 +30,8 @@ public class RegistrationJobs {
             if (soLuong > 0) {
                 log.info("Job đêm đã đóng {} hợp đồng hết hạn", soLuong);
             }
-            int soHuy = registrationService.huyHopDongBoNgang();
-            if (soHuy > 0) {
-                log.info("Job đêm đã hủy {} hợp đồng bỏ ngang quá 48h", soHuy);
-            }
         } catch (Exception ex) {
-            log.error("Job xử lý hợp đồng hết hạn/bỏ ngang gặp lỗi", ex);
+            log.error("Job xử lý hợp đồng hết hạn gặp lỗi", ex);
         }
     }
 }
