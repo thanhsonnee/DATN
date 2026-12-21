@@ -13,10 +13,12 @@ tân/Kế toán + trang công khai/hội viên), `mobile/` (Expo/React Native, h
 Repo không còn thư mục `docs/` (tài liệu thiết kế cũ đã bị xóa vì lỗi thời).
 Code là nguồn sự thật duy nhất về hiện trạng hệ thống.
 
-Cho câu hỏi về **kiến trúc/schema**, ưu tiên đọc `db/database_7_9_26.md` (đọc
-thẳng từ các file migration đã áp dụng, mô tả **hiện trạng thật**). Đừng suy
-luận kiến trúc chỉ từ tài liệu — luôn đối chiếu với code/migration thật trước
-khi đưa lời khuyên (vd. một dependency có trong `pom.xml`/`docker-compose.yml` không có
+Cho câu hỏi về **kiến trúc/schema**, đọc thẳng các file migration Flyway tại
+`backend/src/main/resources/db/migration/` cùng các entity JPA (`domain/`) —
+đó là hiện trạng thật. Repo không có tài liệu schema riêng (thư mục `db/` cũ
+đã được chuyển ra ngoài repo, nằm trong `.gitignore`). Đừng suy luận kiến trúc
+chỉ từ tài liệu — luôn đối chiếu với code/migration thật trước khi đưa lời
+khuyên (vd. một dependency có trong `pom.xml`/`docker-compose.yml` không có
 nghĩa là code thực sự dùng nó — `spring-boot-starter-data-redis` có khai báo
 nhưng không có code nào dùng thật, `/actuator/health` đã tắt health check
 Redis vì lý do này. Ngược lại, MinIO **có** dùng thật: `FileStorageService`
@@ -63,8 +65,8 @@ npm start            # expo start
 npm run android / ios / web
 ```
 **Trước khi sửa code mobile, đọc `mobile/AGENTS.md`**: Expo đã đổi nhiều so với
-kiến thức cũ — phải tra docs bản đúng version (hiện SDK 57) tại
-`docs.expo.dev/versions/v57.0.0/` trước khi viết code, không suy đoán API từ
+kiến thức cũ — phải tra docs bản đúng version (hiện SDK 58) tại
+`docs.expo.dev/versions/v58.0.0/` trước khi viết code, không suy đoán API từ
 trí nhớ.
 
 ## Kiến trúc backend
@@ -81,12 +83,13 @@ thêm `job/` (Spring Scheduler).
   client.
 - **membership**: gói tập, hợp đồng (`Registration`), bảo lưu, giá.
 - **billing**: hóa đơn, thanh toán, ca thu ngân (`CashShift`), chi phí
-  (`Expense`), lương (`PayrollRun`/`PayrollItem`), ghi nhận doanh thu
-  (`RevenueSchedule` — phân bổ doanh thu theo kỳ, tách "thu tiền" khỏi "doanh
-  thu ghi nhận").
+  (`Expense`), lương (`PayrollRun`/`PayrollItem`), báo cáo doanh thu
+  (`RevenueReportService`: doanh thu tháng = tổng `payments` `SUCCEEDED` thu
+  trong tháng, gói tập thu tháng nào tính trọn vào tháng đó, không phân bổ
+  theo kỳ).
 - **training**: buổi tập PT (`PtSession`) — chuyển `COMPLETED` cần xác nhận
   hai chiều (PT + hội viên), dùng để tính công PT và trừ buổi hội viên.
-- **checkin**: check-in hội viên, kết quả/loại sự cố.
+- **checkin**: check-in hội viên, kết quả + lý do từ chối (`incident_note`).
 - **sales**: lead, pipeline.
 - **feedback**: phản hồi hội viên, thiết bị.
 - **settings**: cấu hình hệ thống (không hard-code các ngưỡng nghiệp vụ).
@@ -156,22 +159,14 @@ blame` để tìm bối cảnh phát triển ở đây, code hiện tại là to
 PostgreSQL 16, port host **5434** (5432/5433 đã bị PostgreSQL cài sẵn trên máy
 chiếm). Schema quản lý bằng Flyway, file tại
 `backend/src/main/resources/db/migration/V{n}__mo_ta.sql`, đánh số tuần tự,
-không sửa migration đã chạy — thêm migration mới. `db/` ở gốc repo chỉ chứa
-tài liệu tham chiếu/ghi chú thiết kế, không phải nguồn migration thật.
+không sửa migration đã chạy — thêm migration mới. Thư mục migration này là
+nguồn sự thật duy nhất về schema; repo không còn thư mục `db/` ở gốc (tài
+liệu thiết kế cũ đã chuyển ra ngoài, `/db/` nằm trong `.gitignore`).
 
-Trong `db/`, ưu tiên **`database_7_9_26.md`** khi cần biết schema hiện tại —
-file này đọc trực tiếp từ các migration đã áp dụng (23 bảng tại thời điểm viết) và tự
-đối chiếu với kế hoạch gốc để chỉ rõ phần nào **chưa triển khai** (lớp học
-nhóm, bài tập & chỉ số cơ thể, RFID/nhận diện khuôn mặt ở check-in, v.v.).
-`32_bang.md` chỉ là **kế hoạch gốc 32 bảng**, không phải hiện trạng — đừng
-dùng nó một mình để trả lời câu hỏi về schema thật.
-
-Lưu ý: file `database_7_9_26.md` là ảnh chụp tại một thời điểm (viết dựa trên
-migration tới V19) nên đã **lùi sau vài migration** so với thư mục
-`db/migration/` thật: V24 thêm `workout_plans`/`body_metrics`, rồi V27 xóa 5
-bảng không dùng (`workout_plans`, `body_metrics`, `member_trainers`,
-`audit_logs`, `password_reset_tokens`), nên hiện có **20 bảng nghiệp vụ**.
-File snapshot vẫn liệt kê các bảng đã xóa — coi đó là lịch sử. Khi cần con số
-tuyệt đối mới nhất, đối chiếu thêm với
-`ls backend/src/main/resources/db/migration/` thay vì tin tuyệt đối vào ngày
-trong tên file.
+Hiện có **19 bảng nghiệp vụ**: V24 từng thêm `workout_plans`/`body_metrics`,
+rồi V27 xóa 5 bảng không dùng (`workout_plans`, `body_metrics`,
+`member_trainers`, `audit_logs`, `password_reset_tokens`). Các tính năng
+**chưa triển khai** (lớp học nhóm, bài tập & chỉ số cơ thể, RFID/nhận diện
+khuôn mặt ở check-in, v.v.) thì không có bảng tương ứng. Khi cần số bảng hay
+cột mới nhất, đối chiếu với `ls backend/src/main/resources/db/migration/` và
+các entity JPA.
