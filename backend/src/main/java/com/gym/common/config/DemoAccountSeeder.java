@@ -105,10 +105,8 @@ public class DemoAccountSeeder {
         e.setEmployeeCode(maNhanVien);
         e.setDepartment(phongBan);
         e.setPosition(chucDanh);
-        e.setEmploymentType(EmploymentType.FULL_TIME);
         e.setBaseSalary(BigDecimal.valueOf(luongCung));
         e.setStartDate(LocalDate.now().minusYears(1));
-        e.setStatus(EmployeeStatus.ACTIVE);
 
         // level chỉ có nghĩa với huấn luyện viên — cơ sở dữ liệu ràng buộc điều này
         if (phongBan == Department.TRAINING && bacHuanLuyen != null) {

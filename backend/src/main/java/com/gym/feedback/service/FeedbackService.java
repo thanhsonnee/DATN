@@ -198,7 +198,6 @@ public class FeedbackService {
                 chiPhi,
                 LocalDate.now(),
                 PaymentMethod.BANK_TRANSFER,
-                null,
                 "Tự sinh từ phản hồi #" + feedbackId);
         expenseService.createExpense(req, actorUserId);
     }

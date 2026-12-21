@@ -53,7 +53,7 @@ class FinanceApiTest {
         jdbc.execute("SET session_replication_role = replica");
         jdbc.execute("TRUNCATE persons, users, members, employees, registrations, "
                    + "session_credit_ledger, invoices, payments, cash_shifts, "
-                   + "revenue_schedules, payroll_runs, payroll_items, expenses "
+                   + "payroll_runs, payroll_items, expenses "
                    + "RESTART IDENTITY CASCADE");
         jdbc.execute("SET session_replication_role = DEFAULT");
 
@@ -82,11 +82,11 @@ class FinanceApiTest {
     }
 
     // =========================================================================
-    // E3: Ghi nhận doanh thu dồn tích
+    // E3: Báo cáo doanh thu theo tháng
     // =========================================================================
 
     @Test
-    @DisplayName("E3: Mua gói & thanh toán tự động sinh lịch phân bổ doanh thu dồn tích")
+    @DisplayName("E3: Gói tập thu tiền tháng nào thì tính trọn vào doanh thu tháng đó")
     void e3_revenueRecognitionReport() {
         int month = LocalDate.now().getMonthValue();
         int year = LocalDate.now().getYear();
@@ -95,6 +95,9 @@ class FinanceApiTest {
         String tokenHoiVien = dangKy("Nguyen Van An", "0912345678");
         int regId = muaGoi(tokenHoiVien, "FIT-06M");
 
+        // Mọi khoản thu (kể cả chuyển khoản) phải thuộc một ca nên lễ tân mở ca trước
+        given().header(auth(tokenLeTan))
+                .when().post("/billing/cash-shifts/open").then().statusCode(201);
         // Lễ tân xác nhận gói tập
         given().header(auth(tokenLeTan))
                 .contentType(ContentType.JSON)
@@ -110,8 +113,17 @@ class FinanceApiTest {
                 .then().statusCode(200)
                 .body("month", equalTo(month))
                 .body("year", equalTo(year))
-                .body("totalCashCollected", greaterThan(0f))
-                .body("schedules", hasSize(greaterThan(0)));
+                .body("totalRevenue", greaterThan(0f))
+                .body("revenueByMethod.BANK_TRANSFER", greaterThan(0f));
+
+    }
+
+    @Test
+    @DisplayName("E3: Tháng không hợp lệ bị từ chối 400, không phải lỗi 500")
+    void e3_thangKhongHopLe() {
+        given().header(auth(tokenKeToan)).queryParam("month", 13).queryParam("year", 2026)
+                .when().get("/finance/revenue/report")
+                .then().statusCode(400);
     }
 
     // =========================================================================
@@ -246,8 +258,8 @@ class FinanceApiTest {
     private void taoNhanVien(String sdt, String employeeCode, String department, long baseSalary) {
         Long personId = jdbc.queryForObject(
                 "SELECT person_id FROM users WHERE username = ?", Long.class, sdt);
-        jdbc.update("INSERT INTO employees (person_id, employee_code, department, start_date, base_salary, status) "
-                  + "VALUES (?, ?, ?, CURRENT_DATE, ?, 'ACTIVE')", personId, employeeCode, department, baseSalary);
+        jdbc.update("INSERT INTO employees (person_id, employee_code, department, start_date, base_salary) "
+                  + "VALUES (?, ?, ?, CURRENT_DATE, ?)", personId, employeeCode, department, baseSalary);
     }
 
     private int muaGoi(String token, String packageCode) {

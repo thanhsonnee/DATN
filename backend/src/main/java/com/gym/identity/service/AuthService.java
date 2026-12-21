@@ -14,7 +14,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.OffsetDateTime;
 
 /** Đăng ký, đăng nhập và đổi mật khẩu. */
 @Slf4j
@@ -110,7 +109,6 @@ public class AuthService {
 
         user.setFailedAttempts((short) 0);
         user.setAutoLockedUntil(null);
-        user.setLastLoginAt(OffsetDateTime.now());
 
         return buildToken(user);
     }

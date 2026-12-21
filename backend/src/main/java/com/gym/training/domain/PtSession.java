@@ -38,10 +38,6 @@ public class PtSession extends BaseEntity {
     @JoinColumn(name = "registration_id", nullable = false)
     private Registration registration;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "session_type", nullable = false, length = 20)
-    private SessionType sessionType = SessionType.PAID_PT;
-
     @Column(name = "scheduled_start", nullable = false)
     private OffsetDateTime scheduledStart;
 
@@ -101,17 +97,8 @@ public class PtSession extends BaseEntity {
     @Column(name = "cancel_reason", length = 255)
     private String cancelReason;
 
-    /** Hủy sát giờ thì mất buổi, không được hoàn lại vào sổ cái. */
-    @Column(name = "is_late_cancel", nullable = false)
-    private Boolean isLateCancel = false;
-
     @Column(columnDefinition = "text")
     private String note;
-
-    /** Buổi này có trừ buổi của hội viên không. Chỉ buổi có trả phí mới trừ. */
-    public boolean truBuoiCuaHoiVien() {
-        return sessionType == SessionType.PAID_PT;
-    }
 
     public boolean daXacNhanDuHaiBen() {
         return trainerConfirmedAt != null && memberConfirmedAt != null;

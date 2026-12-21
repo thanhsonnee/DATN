@@ -12,7 +12,6 @@ public record PtSessionResponse(
         Long trainerId,
         String trainerName,
         Long registrationId,
-        String sessionType,
         OffsetDateTime scheduledStart,
         OffsetDateTime scheduledEnd,
         OffsetDateTime actualStart,
@@ -29,7 +28,6 @@ public record PtSessionResponse(
         String noShowBy,
         String cancelledBy,
         String cancelReason,
-        boolean isLateCancel,
         String note
 ) {
     public static PtSessionResponse from(PtSession s) {
@@ -38,7 +36,6 @@ public record PtSessionResponse(
                 s.getMember().getId(), s.getMember().getPerson().getFullName(),
                 s.getTrainer().getId(), s.getTrainer().getPerson().getFullName(),
                 s.getRegistration().getId(),
-                s.getSessionType().name(),
                 s.getScheduledStart(), s.getScheduledEnd(),
                 s.getActualStart(), s.getActualEnd(),
                 s.getRoomName(),
@@ -48,7 +45,6 @@ public record PtSessionResponse(
                 s.getNoShowBy() == null ? null : s.getNoShowBy().name(),
                 s.getCancelledBy() == null ? null : s.getCancelledBy().name(),
                 s.getCancelReason(),
-                s.getIsLateCancel(),
                 s.getNote());
     }
 }

@@ -6,12 +6,10 @@ import com.gym.billing.api.dto.ProfitLossReportResponse;
 import com.gym.billing.api.dto.UpdateExpenseRequest;
 import com.gym.billing.domain.Expense;
 import com.gym.billing.domain.ExpenseCategory;
-import com.gym.billing.domain.ExpenseStatus;
 import com.gym.billing.domain.PaymentStatus;
 import com.gym.billing.repository.ExpenseRepository;
 import com.gym.billing.repository.PaymentRepository;
 import com.gym.billing.repository.PayrollItemRepository;
-import com.gym.billing.repository.RevenueScheduleRepository;
 import com.gym.common.exception.ApiException;
 import com.gym.common.util.CodeGenerator;
 import com.gym.identity.repository.UserRepository;
@@ -39,7 +37,6 @@ public class ExpenseService {
 
     private final ExpenseRepository expenseRepo;
     private final PaymentRepository paymentRepo;
-    private final RevenueScheduleRepository scheduleRepo;
     private final PayrollItemRepository payrollItemRepo;
     private final UserRepository userRepo;
     private final CodeGenerator codeGenerator;
@@ -56,15 +53,10 @@ public class ExpenseService {
         e.setAmount(req.amount().setScale(2, RoundingMode.HALF_UP));
         e.setSpentAt(req.spentAt());
         e.setPaymentMethod(req.paymentMethod());
-        e.setReceiptUrl(req.receiptUrl() != null ? req.receiptUrl().trim() : null);
         e.setNote(req.note() != null ? req.note().trim() : null);
-        e.setStatus(ExpenseStatus.APPROVED);
 
         if (actorUserId != null) {
-            userRepo.findById(actorUserId).ifPresent(u -> {
-                e.setSpentBy(u);
-                e.setApprovedBy(u);
-            });
+            userRepo.findById(actorUserId).ifPresent(e::setSpentBy);
         }
 
         Expense saved = expenseRepo.save(e);
@@ -104,7 +96,6 @@ public class ExpenseService {
         e.setAmount(req.amount().setScale(2, RoundingMode.HALF_UP));
         e.setSpentAt(req.spentAt());
         e.setPaymentMethod(req.paymentMethod());
-        e.setReceiptUrl(req.receiptUrl() != null ? req.receiptUrl().trim() : null);
         e.setNote(req.note() != null ? req.note().trim() : null);
 
         Expense saved = expenseRepo.save(e);
@@ -137,12 +128,9 @@ public class ExpenseService {
         OffsetDateTime fromTime = startOfMonth.atStartOfDay().atOffset(ZoneOffset.ofHours(7));
         OffsetDateTime toTime = endOfMonth.atTime(23, 59, 59).atOffset(ZoneOffset.ofHours(7));
 
-        // 1. Doanh thu
-        BigDecimal cashRev = paymentRepo.sumCollectedBetween(PaymentStatus.SUCCEEDED, fromTime, toTime);
-        if (cashRev == null) cashRev = BigDecimal.ZERO;
-
-        BigDecimal accrualRev = scheduleRepo.sumRecognizedBetween(startOfMonth, endOfMonth);
-        if (accrualRev == null) accrualRev = BigDecimal.ZERO;
+        // 1. Doanh thu: tiền đã thu trong tháng (gói tập thu tháng nào tính tháng đó)
+        BigDecimal revenue = paymentRepo.sumCollectedBetween(PaymentStatus.SUCCEEDED, fromTime, toTime);
+        if (revenue == null) revenue = BigDecimal.ZERO;
 
         // 2. Chi phí vận hành
         BigDecimal operatingExp = expenseRepo.sumExpensesBetween(startOfMonth, endOfMonth);
@@ -155,8 +143,7 @@ public class ExpenseService {
         BigDecimal totalExp = operatingExp.add(salaryExp);
 
         // 4. Lợi nhuận
-        BigDecimal netCash = cashRev.subtract(totalExp);
-        BigDecimal netAccrual = accrualRev.subtract(totalExp);
+        BigDecimal netProfit = revenue.subtract(totalExp);
 
         // 5. Chi tiết theo danh mục chi phí
         Map<String, BigDecimal> breakdown = new LinkedHashMap<>();
@@ -173,13 +160,11 @@ public class ExpenseService {
         return new ProfitLossReportResponse(
                 month,
                 year,
-                cashRev,
-                accrualRev,
+                revenue,
                 operatingExp,
                 salaryExp,
                 totalExp,
-                netCash,
-                netAccrual,
+                netProfit,
                 breakdown
         );
     }

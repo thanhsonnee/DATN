@@ -6,12 +6,10 @@ import java.util.Map;
 public record ProfitLossReportResponse(
         Integer month,
         Integer year,
-        BigDecimal cashRevenue,
-        BigDecimal accrualRevenue,
+        BigDecimal revenue,
         BigDecimal operatingExpenses,
         BigDecimal salaryExpenses,
         BigDecimal totalExpenses,
-        BigDecimal netProfitCashBasis,
-        BigDecimal netProfitAccrualBasis,
+        BigDecimal netProfit,
         Map<String, BigDecimal> expensesByCategory
 ) {}

@@ -20,8 +20,7 @@ public record InvoiceResponse(
         BigDecimal balanceDue,
         String status,
         OffsetDateTime issuedAt,
-        LocalDate dueDate,
-        OffsetDateTime paidAt
+        LocalDate dueDate
 ) {
     public static InvoiceResponse from(Invoice i) {
         return new InvoiceResponse(
@@ -31,6 +30,6 @@ public record InvoiceResponse(
                 i.getRegistration().getId(), i.getRegistration().getRegistrationCode(),
                 i.getDescription(),
                 i.getTotalAmount(), i.getPaidAmount(), i.getBalanceDue(),
-                i.getStatus().name(), i.getIssuedAt(), i.getDueDate(), i.getPaidAt());
+                i.getStatus().name(), i.getIssuedAt(), i.getDueDate());
     }
 }

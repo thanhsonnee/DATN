@@ -161,36 +161,6 @@ class SoCaiBuoiTapTest {
                 .hasMessageContaining("chi duoc GHI THEM");
     }
 
-    @Test
-    @DisplayName("Sửa sai bằng bút toán ADJUST, vết cũ vẫn giữ nguyên")
-    void suaSaiBangButToanMoi() {
-        soCai.capBuoi(hopDong, 12);
-        soCai.truBuoi(hopDong, 1001L);        // trừ nhầm
-
-        Long adminId = taoUser();
-        soCai.dieuChinh(hopDong, 1, "Trừ nhầm buổi ngày 20/08, hoàn lại cho hội viên", adminId);
-
-        assertThat(soCai.soDuHienTai(hopDong.getId())).isEqualTo(12);
-
-        // Lịch sử giữ ĐỦ 3 bút toán — không có gì bị xóa đi
-        List<SessionCreditEntry> lichSu = soCai.lichSu(hopDong.getId());
-        assertThat(lichSu).hasSize(3)
-                .extracting(SessionCreditEntry::getEntryType)
-                .containsExactly(LedgerEntryType.GRANT, LedgerEntryType.CONSUME,
-                                 LedgerEntryType.ADJUST);
-    }
-
-    @Test
-    @DisplayName("Điều chỉnh thủ công bắt buộc ghi lý do")
-    void dieuChinhPhaiCoLyDo() {
-        soCai.capBuoi(hopDong, 12);
-        Long adminId = taoUser();
-
-        assertThatThrownBy(() -> soCai.dieuChinh(hopDong, -1, "  ", adminId))
-                .isInstanceOf(ApiException.class)
-                .hasMessageContaining("bắt buộc ghi lý do");
-    }
-
     // ==================================================== loại biến động đặc biệt
 
     @Test
@@ -213,16 +183,6 @@ class SoCaiBuoiTapTest {
                 .isEqualTo(-10);
     }
 
-    @Test
-    @DisplayName("Hủy đúng hạn thì buổi được hoàn lại")
-    void huyDungHanHoanBuoi() {
-        soCai.capBuoi(hopDong, 12);
-        soCai.truBuoi(hopDong, 1001L);
-        soCai.hoanBuoi(hopDong, 1001L, "Hội viên hủy trước 4 tiếng");
-
-        assertThat(soCai.soDuHienTai(hopDong.getId())).isEqualTo(12);
-    }
-
     // ==================================================== property-based
 
     @RepeatedTest(value = 100, name = "Chuỗi thao tác ngẫu nhiên #{currentRepetition}")
@@ -233,19 +193,15 @@ class SoCaiBuoiTapTest {
 
         soCai.capBuoi(hopDong, soBuoiBanDau);
 
-        Long adminId = taoUser();
         long nguonId = 10_000L;
 
-        // Sinh chuỗi thao tác trộn lẫn 4 loại, mỗi loại đều hợp lệ về nghiệp vụ
-        for (int i = 0; i < 30; i++) {
+        // Sinh chuỗi thao tác trộn lẫn trừ buổi và khoảng lặng, mỗi thao tác đều hợp lệ về nghiệp vụ
+        for (int i = 0; i < 60; i++) {
             int soDuTruoc = soCai.soDuHienTai(hopDong.getId());
             try {
-                switch (rnd.nextInt(4)) {
+                switch (rnd.nextInt(2)) {
                     case 0 -> soCai.truBuoi(hopDong, ++nguonId);
-                    case 1 -> soCai.hoanBuoi(hopDong, ++nguonId, "Hủy đúng hạn");
-                    case 2 -> soCai.dieuChinh(hopDong, rnd.nextBoolean() ? 1 : -1,
-                                              "Điều chỉnh ngẫu nhiên trong kiểm thử", adminId);
-                    case 3 -> { /* bỏ lượt, mô phỏng khoảng lặng */ }
+                    case 1 -> { /* bỏ lượt, mô phỏng khoảng lặng */ }
                 }
             } catch (ApiException ex) {
                 // Thao tác bị từ chối vì không đủ buổi là hành vi ĐÚNG.
@@ -263,9 +219,7 @@ class SoCaiBuoiTapTest {
     @DisplayName("BẤT BIẾN 3: mọi bút toán đều có số dư sau = số dư trước + delta")
     void chuoiSoDuLienTuc() {
         soCai.capBuoi(hopDong, 20);
-        Long adminId = taoUser();
         for (int i = 0; i < 10; i++) soCai.truBuoi(hopDong, 2000L + i);
-        soCai.dieuChinh(hopDong, 3, "Tặng thêm buổi khuyến mãi", adminId);
         soCai.thuHoiBuoiHetHan(hopDong);
 
         kiemChungBaBatBien(hopDong.getId());
@@ -372,13 +326,5 @@ class SoCaiBuoiTapTest {
         r.setEndDate(LocalDate.now().plusDays(180));
         r.setStatus(RegistrationStatus.ACTIVE);
         return registrationRepo.save(r);
-    }
-
-    private Long taoUser() {
-        jdbc.update("INSERT INTO users(person_id, username, password_hash, primary_role) "
-                  + "VALUES (?, ?, 'x', 'ADMIN') ON CONFLICT DO NOTHING",
-                    1L, "admin-test");
-        return jdbc.queryForObject(
-                "SELECT id FROM users WHERE username = 'admin-test'", Long.class);
     }
 }

@@ -74,7 +74,14 @@ class RegistrationApiTest {
 
         dangKy("Vu Thi Mai", "0987654321");
         jdbc.update("UPDATE users SET primary_role = 'RECEPTIONIST' WHERE username = ?", "0987654321");
+        Long personLeTan = jdbc.queryForObject(
+                "SELECT person_id FROM users WHERE username = ?", Long.class, "0987654321");
+        jdbc.update("INSERT INTO employees(person_id, employee_code, department, start_date) "
+                  + "VALUES (?, 'EM-018', 'FRONT_DESK', CURRENT_DATE)", personLeTan);
         tokenLeTan = dangNhap("0987654321");
+        // Mọi khoản thu (kể cả chuyển khoản) phải thuộc một ca nên lễ tân mở ca trước
+        given().header(auth(tokenLeTan))
+                .when().post("/billing/cash-shifts/open").then().statusCode(201);
     }
 
     // ---------------------------------------------------------------- bảng giá

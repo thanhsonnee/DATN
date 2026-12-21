@@ -14,9 +14,7 @@ public record MembershipAdminResponse(
         Integer sessionCount,
         BigDecimal price,
         Boolean includesTrainer,
-        BigDecimal ptValueRatio,
         Integer maxFreezeDays,
-        Boolean isRefundable,
         String description,
         Integer displayOrder,
         String status
@@ -25,8 +23,8 @@ public record MembershipAdminResponse(
         return new MembershipAdminResponse(
                 m.getId(), m.getCode(), m.getName(), m.getPackageType().name(),
                 m.getDurationDays(), m.getSessionCount(), m.getPrice(),
-                m.getIncludesTrainer(), m.getPtValueRatio(), m.getMaxFreezeDays(),
-                m.getIsRefundable(), m.getDescription(), m.getDisplayOrder(),
+                m.getIncludesTrainer(), m.getMaxFreezeDays(),
+                m.getDescription(), m.getDisplayOrder(),
                 m.getStatus().name());
     }
 }

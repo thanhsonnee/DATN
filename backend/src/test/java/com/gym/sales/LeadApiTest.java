@@ -54,7 +54,7 @@ class LeadApiTest {
         jdbc.execute("SET session_replication_role = replica");
         jdbc.execute("TRUNCATE persons, users, members, employees, registrations, "
                    + "session_credit_ledger, invoices, payments, cash_shifts, "
-                   + "revenue_schedules, payroll_runs, payroll_items, expenses, leads "
+                   + "payroll_runs, payroll_items, expenses, leads "
                    + "RESTART IDENTITY CASCADE");
         jdbc.execute("SET session_replication_role = DEFAULT");
 
@@ -141,8 +141,6 @@ class LeadApiTest {
         // 5. Khách chốt hợp đồng tại quầy -> Lead TỰ ĐỘNG chuyển sang WON
         // Thu tiền mặt bắt buộc phải có ca làm việc đang mở
         given().header(auth(tokenLeTan))
-                .contentType(ContentType.JSON)
-                .body(Map.of("openingBalance", 500_000))
                 .when().post("/billing/cash-shifts/open")
                 .then().statusCode(201);
 
@@ -247,8 +245,8 @@ class LeadApiTest {
         Long personId = jdbc.queryForObject(
                 "SELECT person_id FROM users WHERE username = ?", Long.class, sdt);
         return jdbc.queryForObject(
-                "INSERT INTO employees (person_id, employee_code, department, start_date, base_salary, status) "
-              + "VALUES (?, ?, ?, CURRENT_DATE, ?, 'ACTIVE') RETURNING id", Long.class, personId, employeeCode, department, baseSalary);
+                "INSERT INTO employees (person_id, employee_code, department, start_date, base_salary) "
+              + "VALUES (?, ?, ?, CURRENT_DATE, ?) RETURNING id", Long.class, personId, employeeCode, department, baseSalary);
     }
 
     private Header auth(String token) {

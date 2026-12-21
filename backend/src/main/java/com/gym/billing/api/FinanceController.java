@@ -4,8 +4,11 @@ import com.gym.billing.api.dto.*;
 import com.gym.billing.domain.ExpenseCategory;
 import com.gym.billing.service.ExpenseService;
 import com.gym.billing.service.PayrollService;
-import com.gym.billing.service.RevenueConfirmationService;
-import com.gym.billing.service.RevenueRecognitionService;
+import com.gym.billing.service.DoiSoatCaService;
+import com.gym.billing.service.RevenueReportService;
+import com.gym.common.exception.ApiException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -20,22 +23,23 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
 
-@Tag(name = "Tài chính & Kế toán", description = "Doanh thu dồn tích (E3), Bảng lương (E4), Chi phí & Lợi nhuận (E5)")
+@Tag(name = "Tài chính & Kế toán", description = "Doanh thu (E3), Bảng lương (E4), Chi phí & Lợi nhuận (E5)")
 @RestController
 @RequestMapping("/api/v1/finance")
 @RequiredArgsConstructor
 public class FinanceController {
 
-    private final RevenueRecognitionService revenueService;
+    private final RevenueReportService revenueService;
     private final PayrollService payrollService;
     private final ExpenseService expenseService;
-    private final RevenueConfirmationService revenueConfirmationService;
+    private final DoiSoatCaService doiSoatCaService;
+    private final ObjectMapper objectMapper;
 
     // =========================================================================
-    // E3: Ghi nhận doanh thu dồn tích (Revenue Recognition)
+    // E3: Báo cáo doanh thu theo tháng
     // =========================================================================
 
-    @Operation(summary = "Báo cáo đối chiếu Doanh thu thực thu (Cash) vs Dồn tích (Accrual)")
+    @Operation(summary = "Báo cáo doanh thu tháng: tổng thu và phân rã theo phương thức thanh toán")
     @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN')")
     @GetMapping("/revenue/report")
     public RevenueReportResponse getRevenueReport(@RequestParam int month, @RequestParam int year) {
@@ -147,28 +151,58 @@ public class FinanceController {
     }
 
     // =========================================================================
-    // E6: Đối soát doanh thu theo ngày — minh bạch dòng tiền Lễ tân ↔ Kế toán
+    // E6: Đối soát tiền theo ca — minh bạch dòng tiền Lễ tân ↔ Kế toán
     // =========================================================================
 
-    @Operation(summary = "Doanh thu trong ngày",
-            description = "Mọi khoản thu/hoàn tiền (mọi hình thức thanh toán) trong ngày, kèm trạng thái "
-                        + "đã được Kế toán xác nhận hay chưa. Bỏ trống `date` = hôm nay. Lễ tân xem được "
-                        + "để tự biết còn khoản nào chưa được xác nhận, nhưng không tự xác nhận được.")
-    @PreAuthorize("hasAnyRole('RECEPTIONIST','ACCOUNTANT','ADMIN')")
-    @GetMapping("/daily-revenue")
-    public DailyRevenueResponse getDailyRevenue(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return revenueConfirmationService.layDoanhThuNgay(date != null ? date : LocalDate.now());
+    @Operation(summary = "Danh sách ca đã đóng để Kế toán đối soát",
+            description = "Mỗi ca cho biết lễ tân nào thu, thu bao nhiêu theo từng hình thức "
+                        + "(tiền mặt, chuyển khoản...) và từng gói tập, Kế toán đã nhận bao nhiêu / còn thiếu bao nhiêu "
+                        + "và các lý do nhận thiếu. "
+                        + "`date` = chỉ ca đóng trong ngày đó; `unconfirmedOnly=true` = chỉ ca chưa nhận đủ. "
+                        + "Bỏ trống cả hai = ca đóng hôm nay.")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN')")
+    @GetMapping("/cash-shifts")
+    public List<CaDoiSoatResponse> getCaDoiSoat(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(defaultValue = "false") boolean unconfirmedOnly) {
+        LocalDate ngay = (date == null && !unconfirmedOnly) ? LocalDate.now() : date;
+        return doiSoatCaService.danhSachCa(ngay, unconfirmedOnly);
     }
 
-    @Operation(summary = "Kế toán xác nhận đã nhận đủ tiền trong ngày",
-            description = "Xác nhận GỘP một lần cho mọi khoản chưa xác nhận của ngày đó — không duyệt "
-                        + "từng dòng. Khoản phát sinh sau khi xác nhận sẽ tự hiện lại \"chưa xác nhận\".")
+    @Operation(summary = "Các khoản thu của một ca",
+            description = "Chi tiết từng khoản (mọi hình thức) lễ tân đã thu trong ca, để đối chiếu trước khi xác nhận.")
     @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN')")
-    @PostMapping("/daily-revenue/{date}/confirm")
-    public DailyRevenueResponse confirmDailyRevenue(
-            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @AuthenticationPrincipal Long userId) {
-        return revenueConfirmationService.xacNhan(date, userId);
+    @GetMapping("/cash-shifts/{id}/payments")
+    public List<PaymentLineResponse> getKhoanThuCuaCa(@PathVariable Long id) {
+        return doiSoatCaService.khoanThuCuaCa(id);
+    }
+
+    @Operation(summary = "Kế toán xác nhận nhận tiền của ca",
+            description = "Chỉ ca đã đóng. Không gửi body = nhận ĐỦ phần còn lại. Nhận thiếu thì gửi "
+                        + "`receivedAmount` (số thực nhận) và `reason` (bắt buộc khi còn thiếu); "
+                        + "phần thiếu nhận bổ sung được ở lần sau.")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN')")
+    @PostMapping("/cash-shifts/{id}/confirm")
+    public CaDoiSoatResponse xacNhanCa(@PathVariable Long id, @AuthenticationPrincipal Long userId,
+                                       @RequestBody(required = false) String body) {
+        // Đọc body dạng chuỗi để client cũ không gửi body (hoặc gửi Content-Type khác JSON) vẫn gọi
+        // được như trước: body rỗng = nhận đủ phần còn lại.
+        XacNhanCaRequest req = null;
+        if (body != null && !body.isBlank()) {
+            try {
+                req = objectMapper.readValue(body, XacNhanCaRequest.class);
+            } catch (JsonProcessingException e) {
+                throw ApiException.badRequest("INVALID_BODY", "Dữ liệu xác nhận không hợp lệ");
+            }
+        }
+        return doiSoatCaService.xacNhan(id, userId,
+                req == null ? null : req.receivedAmount(), req == null ? null : req.reason());
+    }
+
+    @Operation(summary = "Hủy lần xác nhận gần nhất của ca", description = "Dùng khi bấm nhầm hoặc nhập sai số tiền nhận.")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN')")
+    @PostMapping("/cash-shifts/{id}/unconfirm")
+    public CaDoiSoatResponse huyXacNhanCa(@PathVariable Long id, @AuthenticationPrincipal Long userId) {
+        return doiSoatCaService.huyXacNhan(id, userId);
     }
 }

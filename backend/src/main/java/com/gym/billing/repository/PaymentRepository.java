@@ -2,30 +2,25 @@ package com.gym.billing.repository;
 
 import com.gym.billing.domain.Payment;
 import com.gym.billing.domain.PaymentStatus;
-import com.gym.identity.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     List<Payment> findByInvoiceIdOrderByIdAsc(Long invoiceId);
 
-    Optional<Payment> findByProviderAndProviderTxnId(String provider, String providerTxnId);
-
     /**
-     * Tổng tiền mặt đã thu trong một ca.
-     *
-     * <p>Cộng cả khoản hoàn tiền (số âm) nên ra đúng số tiền thực còn trong két.
+     * Tổng tiền mặt đã thu trong một ca. Mọi hình thức thanh toán đều gắn ca, nhưng
+     * chỉ tiền mặt nằm trong két nên chỉ cộng các khoản CASH.
      */
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p "
-         + "WHERE p.cashShift.id = :shiftId AND p.status = :status")
+         + "WHERE p.cashShift.id = :shiftId AND p.status = :status "
+         + "AND p.method = com.gym.billing.domain.PaymentMethod.CASH")
     BigDecimal tongTienMatTrongCa(@Param("shiftId") Long shiftId, @Param("status") PaymentStatus status);
 
     /** Tổng đã thu của một hóa đơn, dùng để cập nhật lại số đã trả. */
@@ -41,6 +36,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                                     @Param("from") java.time.OffsetDateTime from,
                                     @Param("to") java.time.OffsetDateTime to);
 
+    /** Tổng tiền thực thu giữa 2 mốc thời gian, tách theo phương thức thanh toán. */
+    @Query("SELECT p.method, COALESCE(SUM(p.amount), 0) FROM Payment p "
+         + "WHERE p.status = :status "
+         + "  AND p.paidAt >= :from AND p.paidAt <= :to "
+         + "GROUP BY p.method ORDER BY p.method")
+    List<Object[]> sumCollectedByMethodBetween(@Param("status") PaymentStatus status,
+                                               @Param("from") java.time.OffsetDateTime from,
+                                               @Param("to") java.time.OffsetDateTime to);
+
     /** Tổng doanh số do nhân viên thu/chốt trong khoảng thời gian. */
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p "
          + "WHERE p.status = :status "
@@ -51,26 +55,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                                          @Param("from") java.time.OffsetDateTime from,
                                          @Param("to") java.time.OffsetDateTime to);
 
-    /** Mọi khoản thu/hoàn tiền thành công trong 1 ngày — dùng cho màn Đối soát doanh thu (E6). */
+    /** Mọi khoản thu (MỌI hình thức) thành công của một ca, theo thứ tự thời gian. */
     @Query("SELECT p FROM Payment p "
-         + "WHERE p.status = :status AND p.paidAt >= :tu AND p.paidAt < :den "
-         + "ORDER BY p.paidAt ASC")
-    List<Payment> layDoanhThuTrongNgay(@Param("status") PaymentStatus status,
-                                        @Param("tu") OffsetDateTime tu,
-                                        @Param("den") OffsetDateTime den);
-
-    /**
-     * Kế toán xác nhận gộp 1 lần — đánh dấu mọi khoản CHƯA xác nhận trong ngày.
-     * Khoản phát sinh sau khi đã xác nhận (vd. thu muộn) sẽ tự hiện lại "chưa
-     * xác nhận" ở lần gọi {@link #layDoanhThuTrongNgay} tiếp theo — không cần
-     * cơ chế khóa ngày riêng.
-     */
-    @Modifying(clearAutomatically = true)
-    @Query("UPDATE Payment p SET p.reconciledBy = :nguoiXacNhan, p.reconciledAt = :thoiDiem "
-         + "WHERE p.status = :status AND p.paidAt >= :tu AND p.paidAt < :den AND p.reconciledAt IS NULL")
-    int xacNhanDoanhThuTrongNgay(@Param("nguoiXacNhan") User nguoiXacNhan,
-                                  @Param("thoiDiem") OffsetDateTime thoiDiem,
-                                  @Param("status") PaymentStatus status,
-                                  @Param("tu") OffsetDateTime tu,
-                                  @Param("den") OffsetDateTime den);
+         + "WHERE p.cashShift.id = :shiftId AND p.status = :status "
+         + "ORDER BY p.paidAt ASC, p.id ASC")
+    List<Payment> layKhoanThuCuaCa(@Param("shiftId") Long shiftId,
+                                   @Param("status") PaymentStatus status);
 }

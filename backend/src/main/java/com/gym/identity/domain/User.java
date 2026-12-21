@@ -6,7 +6,6 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 /**
@@ -44,25 +43,15 @@ public class User extends BaseEntity {
     @Column(name = "locked_reason", length = 255)
     private String lockedReason;
 
-    /** Admin khóa đến ngày này. {@code null} = khóa vô thời hạn. */
-    @Column(name = "locked_until")
-    private LocalDate lockedUntil;
-
     @Column(name = "failed_attempts", nullable = false)
     private Short failedAttempts = 0;
 
     /**
      * HỆ THỐNG tự đặt khi nhập sai mật khẩu quá số lần cho phép.
-     * Tách khỏi {@code lockedUntil} để job mở khóa tự động không phá lệnh khóa của Admin.
+     * Tách khỏi {@code status = LOCKED} (khóa thủ công) để mở khóa tự động không phá lệnh khóa của Admin.
      */
     @Column(name = "auto_locked_until")
     private OffsetDateTime autoLockedUntil;
-
-    @Column(name = "email_verified_at")
-    private OffsetDateTime emailVerifiedAt;
-
-    @Column(name = "last_login_at")
-    private OffsetDateTime lastLoginAt;
 
     /**
      * Tăng lên mỗi lần đăng xuất thật (server-side) hoặc đổi mật khẩu — refresh

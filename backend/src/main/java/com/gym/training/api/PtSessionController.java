@@ -4,7 +4,6 @@ import com.gym.identity.api.dto.TrainerResponse;
 import com.gym.training.api.dto.DatLichRequest;
 import com.gym.training.api.dto.PtSessionResponse;
 import com.gym.training.domain.ActorSide;
-import com.gym.training.domain.SessionType;
 import com.gym.training.service.PtSessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,7 +37,6 @@ public class PtSessionController {
                                                      @Valid @RequestBody DatLichRequest req) {
         var s = service.datLich(userId, req.registrationId(), req.trainerId(),
                 req.scheduledStart(), req.scheduledEnd(),
-                req.sessionType() == null ? null : SessionType.valueOf(req.sessionType()),
                 req.roomName());
         return ResponseEntity.status(HttpStatus.CREATED).body(s);
     }
@@ -77,15 +75,21 @@ public class PtSessionController {
     }
 
     @Operation(summary = "Hủy buổi tập",
-            description = "Hủy sớm thì buổi được hoàn lại sổ cái. Hủy sát giờ thì mất buổi.")
+            description = "Chỉ hủy được TRƯỚC giờ hẹn bắt đầu (buổi chưa diễn ra), bởi hội viên "
+                        + "hoặc huấn luyện viên của chính buổi đó (hoặc quản trị viên). "
+                        + "Bên hủy suy ra từ tài khoản đăng nhập. Hủy không đụng tới sổ cái, "
+                        + "hội viên không mất buổi.")
     @PostMapping("/{id}/cancel")
-    public PtSessionResponse huy(@PathVariable Long id, @Valid @RequestBody HuyRequest req) {
-        return service.huyBuoi(id, ActorSide.valueOf(req.cancelledBy()), req.reason());
+    public PtSessionResponse huy(@PathVariable Long id,
+                                 @AuthenticationPrincipal Long userId,
+                                 @Valid @RequestBody HuyRequest req) {
+        return service.huyBuoi(id, userId, req.reason());
     }
 
     @Operation(summary = "Đánh dấu vắng mặt",
-            description = "Hội viên vắng thì mất buổi. Huấn luyện viên vắng thì hội viên "
-                        + "không mất gì.")
+            description = "Chỉ ghi nhận SAU KHI buổi đã kết thúc (qua giờ kết thúc dự kiến) mà một "
+                        + "bên không đến; buổi chưa diễn ra thì phải hủy. Hội viên vắng thì mất "
+                        + "buổi. Huấn luyện viên vắng thì hội viên không mất gì.")
     @PreAuthorize("hasAnyRole('TRAINER','RECEPTIONIST','ADMIN')")
     @PostMapping("/{id}/no-show")
     public PtSessionResponse vangMat(@PathVariable Long id, @RequestBody VangMatRequest req) {
@@ -125,10 +129,7 @@ public class PtSessionController {
 
     public record LyDoRequest(@NotBlank(message = "Vui lòng nhập lý do") @Size(max = 255) String reason) {}
 
-    public record HuyRequest(
-            @jakarta.validation.constraints.Pattern(regexp = "MEMBER|TRAINER|SYSTEM")
-            String cancelledBy,
-            @Size(max = 255) String reason) {}
+    public record HuyRequest(@Size(max = 255) String reason) {}
 
     public record VangMatRequest(
             @jakarta.validation.constraints.Pattern(regexp = "MEMBER|TRAINER")

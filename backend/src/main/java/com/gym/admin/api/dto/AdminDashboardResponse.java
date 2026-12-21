@@ -20,11 +20,9 @@ public record AdminDashboardResponse(
             long frozenCount
     ) {}
 
-    /** Doanh thu tháng hiện tại — tái dùng {@code RevenueRecognitionService.getRevenueReport}. */
+    /** Doanh thu tháng hiện tại — tái dùng {@code RevenueReportService.getRevenueReport}. */
     public record RevenueOverview(
-            BigDecimal cashCollectedThisMonth,
-            BigDecimal accrualRecognizedThisMonth,
-            BigDecimal deferredRevenueThisMonth,
+            BigDecimal revenueThisMonth,
             BigDecimal unpaidOverdueAmount,
             long unpaidOverdueCount
     ) {}

@@ -8,7 +8,7 @@ import com.gym.billing.domain.PayrollStatus;
 import com.gym.billing.repository.CashShiftRepository;
 import com.gym.billing.repository.InvoiceRepository;
 import com.gym.billing.repository.PayrollRunRepository;
-import com.gym.billing.service.RevenueRecognitionService;
+import com.gym.billing.service.RevenueReportService;
 import com.gym.checkin.repository.CheckInRepository;
 import com.gym.feedback.domain.EquipmentStatus;
 import com.gym.feedback.domain.FeedbackStatus;
@@ -42,7 +42,7 @@ public class AdminDashboardService {
     private final MemberRepository memberRepo;
     private final RegistrationRepository registrationRepo;
     private final InvoiceRepository invoiceRepo;
-    private final RevenueRecognitionService revenueService;
+    private final RevenueReportService revenueService;
     private final CheckInRepository checkInRepo;
     private final CashShiftRepository cashShiftRepo;
     private final FeedbackRepository feedbackRepo;
@@ -82,9 +82,7 @@ public class AdminDashboardService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return new AdminDashboardResponse.RevenueOverview(
-                baoCao.totalCashCollected(),
-                baoCao.totalAccrualRecognized(),
-                baoCao.totalDeferredRevenue(),
+                baoCao.totalRevenue(),
                 tongCongNo,
                 congNo.size());
     }

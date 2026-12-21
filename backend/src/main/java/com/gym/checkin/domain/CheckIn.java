@@ -42,19 +42,6 @@ public class CheckIn {
     @Column(name = "checked_out_at")
     private OffsetDateTime checkedOutAt;
 
-    /**
-     * Giờ ra do job đêm tự điền vì hội viên quên quét lúc về.
-     *
-     * <p>Cần cờ này để thống kê thời lượng tập biết đường loại ra — nếu không,
-     * số liệu sẽ bị kéo theo giờ đóng cửa chứ không phản ánh hành vi thật.
-     */
-    @Column(name = "auto_closed", nullable = false)
-    private Boolean autoClosed = false;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private CheckInMethod method = CheckInMethod.QR_DYNAMIC;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private CheckInResult result;
@@ -63,16 +50,9 @@ public class CheckIn {
     @JoinColumn(name = "verified_by")
     private User verifiedBy;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "incident_type", length = 30)
-    private IncidentType incidentType;
-
+    /** Lý do lượt bị từ chối (lễ tân nhập, hoặc hệ thống tự ghi). */
     @Column(name = "incident_note", columnDefinition = "text")
     private String incidentNote;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "incident_handled_by")
-    private User incidentHandledBy;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     @Generated(event = EventType.INSERT)

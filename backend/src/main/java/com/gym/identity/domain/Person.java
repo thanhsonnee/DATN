@@ -6,7 +6,6 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 
 /**
  * Con người thật — 1 dòng = 1 người.
@@ -44,16 +43,6 @@ public class Person extends BaseEntity {
     /** Key trong MinIO (bucket private), KHÔNG phải URL công khai — theo NĐ 13/2023. */
     @Column(name = "photo_key", length = 500)
     private String photoKey;
-
-    @Column(name = "card_uid", length = 64)
-    private String cardUid;
-
-    @Column(name = "card_issued_at")
-    private OffsetDateTime cardIssuedAt;
-
-    /** Khóa sinh mã QR động, đã mã hóa AES-256-GCM ở tầng ứng dụng. */
-    @Column(name = "qr_secret_enc")
-    private byte[] qrSecretEnc;
 
     @Column(name = "emergency_contact_name", length = 150)
     private String emergencyContactName;

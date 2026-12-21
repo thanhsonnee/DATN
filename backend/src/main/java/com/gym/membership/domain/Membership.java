@@ -39,22 +39,12 @@ public class Membership extends BaseEntity {
     @Column(name = "includes_trainer", nullable = false)
     private Boolean includesTrainer = false;
 
-    /**
-     * Chỉ dùng cho gói HYBRID: phần giá trị thuộc về PT.
-     * CSDL bắt buộc phải có giá trị khi packageType = HYBRID.
-     */
-    @Column(name = "pt_value_ratio", precision = 4, scale = 3)
-    private BigDecimal ptValueRatio;
-
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "area_codes", columnDefinition = "jsonb")
     private String areaCodes;
 
     @Column(name = "max_freeze_days", nullable = false)
     private Integer maxFreezeDays = 0;
-
-    @Column(name = "is_refundable", nullable = false)
-    private Boolean isRefundable = false;
 
     @Column(columnDefinition = "text")
     private String description;

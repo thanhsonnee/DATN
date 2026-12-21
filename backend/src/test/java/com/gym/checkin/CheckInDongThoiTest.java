@@ -117,7 +117,7 @@ class CheckInDongThoiTest {
 
         Integer soLuotDangMo = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM check_ins WHERE member_id = ? AND checked_out_at IS NULL "
-              + "  AND result IN ('ALLOWED','ALLOWED_OVERRIDE')",
+              + "  AND result = 'ALLOWED'",
                 Integer.class, memberId);
         assertThat(soLuotDangMo).isEqualTo(1);
     }
@@ -185,9 +185,8 @@ class CheckInDongThoiTest {
 
     // ==================================================== tiện ích
 
-    private void moCa(int tienDauCa) {
-        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("openingBalance", tienDauCa))
+    private void moCa() {
+        given().header(auth(tokenLeTan))
                 .when().post("/billing/cash-shifts/open").then().statusCode(201);
     }
 
@@ -203,7 +202,7 @@ class CheckInDongThoiTest {
     }
 
     private void kichHoatHopDong() {
-        moCa(0);
+        moCa();
         thuTien(xuatHoaDon(), 4_200_000, "CASH");
     }
 

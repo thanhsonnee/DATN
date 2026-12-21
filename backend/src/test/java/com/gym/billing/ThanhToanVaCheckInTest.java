@@ -93,7 +93,7 @@ class ThanhToanVaCheckInTest {
     @Test
     @DisplayName("Thu đủ tiền thì hợp đồng TỰ kích hoạt và sổ cái TỰ được cấp buổi")
     void thuDuTienThiKichHoatVaCapBuoi() {
-        moCa(500_000);
+        moCa();
         int invoiceId = xuatHoaDon();
 
         // Trước khi trả tiền: hợp đồng chờ thanh toán, sổ cái trống
@@ -115,7 +115,7 @@ class ThanhToanVaCheckInTest {
     @Test
     @DisplayName("Trả một phần thì chưa kích hoạt hợp đồng")
     void traMotPhanChuaKichHoat() {
-        moCa(0);
+        moCa();
         int invoiceId = xuatHoaDon();
 
         thuTien(invoiceId, 2_000_000, "CASH");
@@ -136,7 +136,7 @@ class ThanhToanVaCheckInTest {
     @Test
     @DisplayName("Không thu quá số tiền còn nợ")
     void khongThuQuaSoConNo() {
-        moCa(0);
+        moCa();
         int invoiceId = xuatHoaDon();
 
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
@@ -172,7 +172,8 @@ class ThanhToanVaCheckInTest {
     @Test
     @DisplayName("Chưa có hóa đơn: xác nhận gói tập tự tạo hóa đơn, thu đủ tiền và kích hoạt")
     void xacNhanGoiTap_chuaCoHoaDon() {
-        xacNhanGoiTap("VIETQR").then().statusCode(200).body("status", equalTo("ACTIVE"));
+        moCa();
+        xacNhanGoiTap("BANK_TRANSFER").then().statusCode(200).body("status", equalTo("ACTIVE"));
 
         assertThat(trangThaiHopDong()).isEqualTo("ACTIVE");
         assertThat(soDuSoCai()).isEqualTo(12);
@@ -182,9 +183,10 @@ class ThanhToanVaCheckInTest {
     @DisplayName("Đã có hóa đơn CHƯA thu (xuất riêng qua kế toán): xác nhận gói tập vẫn thu " +
                 "được tiền vào đúng hóa đơn đó, không báo lỗi INVOICE_EXISTS")
     void xacNhanGoiTap_daCoHoaDonChuaThu() {
+        moCa();
         int invoiceId = xuatHoaDon();
 
-        xacNhanGoiTap("VIETQR").then().statusCode(200).body("status", equalTo("ACTIVE"));
+        xacNhanGoiTap("BANK_TRANSFER").then().statusCode(200).body("status", equalTo("ACTIVE"));
 
         assertThat(trangThaiHopDong()).isEqualTo("ACTIVE");
         given().header(auth(tokenLeTan)).when().get("/billing/invoices/" + invoiceId)
@@ -194,11 +196,11 @@ class ThanhToanVaCheckInTest {
     @Test
     @DisplayName("Hóa đơn đã trả một phần: xác nhận gói tập chỉ thu đúng phần còn nợ")
     void xacNhanGoiTap_daTraMotPhan() {
-        moCa(0);
+        moCa();
         int invoiceId = xuatHoaDon();
         thuTien(invoiceId, 2_000_000, "CASH");
 
-        xacNhanGoiTap("VIETQR").then().statusCode(200).body("status", equalTo("ACTIVE"));
+        xacNhanGoiTap("BANK_TRANSFER").then().statusCode(200).body("status", equalTo("ACTIVE"));
 
         given().header(auth(tokenLeTan)).when().get("/billing/invoices/" + invoiceId)
                 .then().body("status", equalTo("PAID"))
@@ -209,10 +211,10 @@ class ThanhToanVaCheckInTest {
     @DisplayName("Hóa đơn đã thu đủ từ trước: xác nhận gói tập báo ĐÃ THANH TOÁN, " +
                 "không phải lỗi INVOICE_EXISTS")
     void xacNhanGoiTap_daThuDu() {
-        moCa(0);
+        moCa();
         thuTien(xuatHoaDon(), 4_200_000, "CASH");
 
-        xacNhanGoiTap("VIETQR").then().statusCode(409).body("code", equalTo("ALREADY_PAID"));
+        xacNhanGoiTap("BANK_TRANSFER").then().statusCode(409).body("code", equalTo("ALREADY_PAID"));
     }
 
     // ==================================================== ca làm việc
@@ -230,26 +232,47 @@ class ThanhToanVaCheckInTest {
     }
 
     @Test
-    @DisplayName("Chuyển khoản KHÔNG cần mở ca vì không nằm trong két")
-    void chuyenKhoanKhongCanMoCa() {
+    @DisplayName("Chuyển khoản CŨNG phải mở ca: mọi khoản thu đều thuộc một ca")
+    void chuyenKhoanChuaMoCaBiChan() {
         int invoiceId = xuatHoaDon();
 
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("invoiceId", invoiceId, "amount", 4_200_000, "method", "VIETQR"))
+                .body(Map.of("invoiceId", invoiceId, "amount", 4_200_000, "method", "BANK_TRANSFER"))
+                .when().post("/billing/payments")
+                .then().statusCode(400)
+                .body("code", equalTo("NO_OPEN_SHIFT"));
+
+        assertThat(trangThaiHopDong()).isEqualTo("PENDING_PAYMENT");
+    }
+
+    @Test
+    @DisplayName("Đã mở ca: chuyển khoản gắn đúng ca đang mở, nhưng không cộng vào tiền mặt kỳ vọng")
+    void chuyenKhoanGanCaNhungKhongVaoTienMat() {
+        moCa();
+        int invoiceId = xuatHoaDon();
+
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("invoiceId", invoiceId, "amount", 4_200_000, "method", "BANK_TRANSFER"))
                 .when().post("/billing/payments")
                 .then().statusCode(201)
-                .body("cashShiftId", nullValue());
+                .body("cashShiftId", notNullValue());
 
         assertThat(trangThaiHopDong()).isEqualTo("ACTIVE");
+
+        // Không thu tiền mặt nào nên két phải có đúng bằng tiền đầu ca
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("countedCash", 0))
+                .when().post("/billing/cash-shifts/close")
+                .then().statusCode(200)
+                .body("status", equalTo("CLOSED"));
     }
 
     @Test
     @DisplayName("Không mở được hai ca cùng lúc")
     void khongMoHaiCa() {
-        moCa(500_000);
+        moCa();
 
-        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("openingBalance", 300_000))
+        given().header(auth(tokenLeTan))
                 .when().post("/billing/cash-shifts/open")
                 .then().statusCode(409)
                 .body("code", equalTo("SHIFT_ALREADY_OPEN"));
@@ -258,35 +281,35 @@ class ThanhToanVaCheckInTest {
     @Test
     @DisplayName("Đóng ca khớp sổ thì ca đóng bình thường")
     void dongCaKhopSo() {
-        moCa(500_000);
+        moCa();
         thuTien(xuatHoaDon(), 4_200_000, "CASH");
 
-        // Đầu ca 500.000 + thu 4.200.000 = 4.700.000
+        // Đầu ca 0 (chưa có ca nào đóng) + thu 4.200.000 = 4.200.000
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("countedCash", 4_700_000))
+                .body(Map.of("countedCash", 4_200_000))
                 .when().post("/billing/cash-shifts/close")
                 .then().statusCode(200)
                 .body("status", equalTo("CLOSED"))
-                .body("expectedCash", comparesEqualTo(4700000f))
+                .body("expectedCash", comparesEqualTo(4200000f))
                 .body("difference", comparesEqualTo(0f));
     }
 
     @Test
     @DisplayName("Tiền đếm được LỆCH sổ thì bắt buộc giải trình")
     void lechTienPhaiGiaiTrinh() {
-        moCa(500_000);
+        moCa();
         thuTien(xuatHoaDon(), 4_200_000, "CASH");
 
         // Thiếu 50.000 mà không ghi lý do
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("countedCash", 4_650_000))
+                .body(Map.of("countedCash", 4_150_000))
                 .when().post("/billing/cash-shifts/close")
                 .then().statusCode(400)
                 .body("code", equalTo("REASON_REQUIRED"));
 
         // Có lý do thì đóng được, nhưng đánh dấu là ca lệch tiền
         Map<String, Object> body = new HashMap<>();
-        body.put("countedCash", 4_650_000);
+        body.put("countedCash", 4_150_000);
         body.put("reason", "Tra thua tien khach luc 15h, da ghi so tay");
 
         given().contentType(ContentType.JSON).header(auth(tokenLeTan)).body(body)
@@ -304,7 +327,7 @@ class ThanhToanVaCheckInTest {
                 .then().statusCode(204);
 
         // Ca đang MỞ chưa đóng cũng chưa tính là có số đếm
-        moCa(500_000);
+        moCa();
         given().header(auth(tokenLeTan))
                 .when().get("/billing/cash-shifts/last-closed")
                 .then().statusCode(204);
@@ -313,11 +336,9 @@ class ThanhToanVaCheckInTest {
     @Test
     @DisplayName("Két chung: tiền đếm được cuối ca của lễ tân này là gợi ý đầu ca cho lễ tân KHÁC")
     void tienDauCa_noiTiepCaCuaNguoiKhac() {
-        moCa(500_000);
+        moCa();
         thuTien(xuatHoaDon(), 4_200_000, "CASH");
-        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("countedCash", 4_700_000))
-                .when().post("/billing/cash-shifts/close").then().statusCode(200);
+        dongCa(4_200_000);
 
         // Lễ tân thứ hai (ca sau) gọi: thấy số của ca trước, không chỉ ca của chính mình
         dangKy("Pham Thi Lan", "0933444555");
@@ -328,7 +349,7 @@ class ThanhToanVaCheckInTest {
         given().header(auth(tokenLeTan2))
                 .when().get("/billing/cash-shifts/last-closed")
                 .then().statusCode(200)
-                .body("countedCash", comparesEqualTo(4700000f))
+                .body("countedCash", comparesEqualTo(4200000f))
                 .body("employeeName", equalTo("Vu Thi Mai"))
                 .body("status", equalTo("CLOSED"));
     }
@@ -336,72 +357,94 @@ class ThanhToanVaCheckInTest {
     @Test
     @DisplayName("Gợi ý lấy ca đóng GẦN NHẤT; hội viên không gọi được")
     void tienDauCa_layCaDongGanNhat() {
-        moCa(500_000);
-        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("countedCash", 500_000))
-                .when().post("/billing/cash-shifts/close").then().statusCode(200);
+        moCa();
+        dongCa(0);
 
-        moCa(300_000);
-        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("countedCash", 300_000))
-                .when().post("/billing/cash-shifts/close").then().statusCode(200);
+        moCa();
+        thuTien(xuatHoaDon(), 1_000_000, "CASH");
+        dongCa(1_000_000);
 
         given().header(auth(tokenLeTan))
                 .when().get("/billing/cash-shifts/last-closed")
                 .then().statusCode(200)
-                .body("countedCash", comparesEqualTo(300000f));
+                .body("countedCash", comparesEqualTo(1000000f));
 
         given().header(auth(tokenHoiVien))
                 .when().get("/billing/cash-shifts/last-closed")
                 .then().statusCode(403);
     }
 
-    // ==================================================== hoàn tiền
+    // ==================================================== tiền đầu ca do hệ thống tính
 
     @Test
-    @DisplayName("Hoàn tiền ghi bút toán ÂM, cộng dồn ra số thực giữ lại")
-    void hoanTienGhiButToanAm() {
-        moCa(0);
-        int invoiceId = xuatHoaDon();
-        int paymentId = thuTien(invoiceId, 4_200_000, "CASH");
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("amount", 1_000_000);
-        body.put("reason", "Hoi vien huy goi sau 1 tuan");
-
-        given().contentType(ContentType.JSON).header(auth(tokenKeToan)).body(body)
-                .when().post("/billing/payments/" + paymentId + "/refund")
+    @DisplayName("Tiền đầu ca nối tiếp số đếm được của ca trước, qua cả endpoint gợi ý lẫn ca mở thật")
+    void tienDauCaNoiTiepCaTruoc() {
+        // Chưa có ca nào đóng: quầy bắt đầu từ 0
+        given().header(auth(tokenLeTan)).when().get("/billing/cash-shifts/opening-balance")
                 .then().statusCode(200)
-                .body("paymentType", equalTo("REFUND"))
-                .body("amount", comparesEqualTo(-1000000f));
+                .body("openingBalance", comparesEqualTo(0f))
+                .body("source", equalTo("CA_DAU_TIEN"));
 
-        // Cộng dồn: 4.200.000 − 1.000.000 = 3.200.000 thực giữ lại
-        given().header(auth(tokenKeToan)).when().get("/billing/invoices/" + invoiceId)
-                .then().body("paidAmount", comparesEqualTo(3200000f));
+        moCa();
+        thuTien(xuatHoaDon(), 4_200_000, "CASH");
+        dongCa(4_200_000);
+
+        given().header(auth(tokenLeTan)).when().get("/billing/cash-shifts/opening-balance")
+                .then().statusCode(200)
+                .body("openingBalance", comparesEqualTo(4200000f))
+                .body("source", equalTo("NOI_TIEP_CA_TRUOC"));
+
+        // Ca mới mở ra mang đúng số đó, kể cả khi qua ngày: không có mốc thời gian nào đưa về 0
+        given().header(auth(tokenLeTan)).when().post("/billing/cash-shifts/open")
+                .then().statusCode(201)
+                .body("openingBalance", comparesEqualTo(4200000f));
     }
 
     @Test
-    @DisplayName("Hoàn tiền bắt buộc ghi lý do")
-    void hoanTienPhaiCoLyDo() {
-        moCa(0);
-        int paymentId = thuTien(xuatHoaDon(), 4_200_000, "CASH");
+    @DisplayName("Lễ tân không tự khai được tiền đầu ca: số gửi lên bị bỏ qua, hệ thống dùng số của ca trước")
+    void leTanKhongTuKhaiTienDauCa() {
+        moCa();
+        thuTien(xuatHoaDon(), 4_200_000, "CASH");
+        dongCa(4_200_000);
 
-        given().contentType(ContentType.JSON).header(auth(tokenKeToan))
-                .body(Map.of("amount", 500_000, "reason", ""))
-                .when().post("/billing/payments/" + paymentId + "/refund")
-                .then().statusCode(400);
-    }
-
-    @Test
-    @DisplayName("Lễ tân KHÔNG tự hoàn tiền được, phải qua kế toán")
-    void leTanKhongHoanTien() {
-        moCa(0);
-        int paymentId = thuTien(xuatHoaDon(), 4_200_000, "CASH");
-
+        // Khai thấp để "bỏ túi" phần chênh: bị bỏ qua
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("amount", 500_000, "reason", "Tu hoan"))
-                .when().post("/billing/payments/" + paymentId + "/refund")
-                .then().statusCode(403);
+                .body(Map.of("openingBalance", 1_000_000))
+                .when().post("/billing/cash-shifts/open")
+                .then().statusCode(201)
+                .body("openingBalance", comparesEqualTo(4200000f));
+
+        // Cuối ca không thu gì thêm: phải còn đủ 4.200.000, đếm thiếu thì bắt buộc giải trình
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("countedCash", 1_000_000))
+                .when().post("/billing/cash-shifts/close")
+                .then().statusCode(400)
+                .body("code", equalTo("REASON_REQUIRED"));
+    }
+
+    @Test
+    @DisplayName("Kế toán đã xác nhận nhận tiền của ca gần nhất thì tiền đầu ca về 0; chưa xác nhận thì vẫn nối tiếp")
+    void tienDauCaVeKhongKhiKeToanDaNhanTien() {
+        moCa();
+        thuTien(xuatHoaDon(), 4_200_000, "CASH");
+        dongCa(4_200_000);
+        int caId = jdbc.queryForObject("SELECT id FROM cash_shifts ORDER BY id DESC LIMIT 1", Integer.class);
+
+        given().header(auth(tokenKeToan)).when().post("/finance/cash-shifts/" + caId + "/confirm")
+                .then().statusCode(200);
+
+        given().header(auth(tokenLeTan)).when().get("/billing/cash-shifts/opening-balance")
+                .then().statusCode(200)
+                .body("openingBalance", comparesEqualTo(0f))
+                .body("source", equalTo("KE_TOAN_DA_NHAN"));
+
+        // Kế toán hủy xác nhận (bấm nhầm) thì tiền vẫn còn ở quầy: nối tiếp lại
+        given().header(auth(tokenKeToan)).when().post("/finance/cash-shifts/" + caId + "/unconfirm")
+                .then().statusCode(200);
+        given().header(auth(tokenLeTan)).when().get("/billing/cash-shifts/opening-balance")
+                .then().statusCode(200)
+                .body("openingBalance", comparesEqualTo(4200000f))
+                .body("source", equalTo("NOI_TIEP_CA_TRUOC"));
     }
 
     // ==================================================== check-in
@@ -423,13 +466,13 @@ class ThanhToanVaCheckInTest {
     }
 
     @Test
-    @DisplayName("Chưa thanh toán thì bị chặn, nhưng lễ tân được phép cho vào có ghi nhận")
-    void chuaThanhToanThiChan() {
+    @DisplayName("Còn nợ tiền thì bị chặn, lễ tân không có cách nào cho vào")
+    void conNoThiChan() {
         // Hợp đồng đang chạy nhưng hóa đơn chưa trả. API không còn cho kích hoạt khi
         // chưa thu đủ tiền, nên dựng thẳng trạng thái này trong CSDL (vd. hóa đơn bị
         // mở lại sau khi hợp đồng đã chạy) để kiểm tra riêng nhánh check-in.
         int invoiceId = xuatHoaDon();
-        jdbc.update("UPDATE registrations SET status = 'ACTIVE', activated_at = now(), "
+        jdbc.update("UPDATE registrations SET status = 'ACTIVE', "
                   + "start_date = CURRENT_DATE, end_date = CURRENT_DATE + 90 WHERE id = ?",
                 registrationId);
 
@@ -440,13 +483,13 @@ class ThanhToanVaCheckInTest {
                 .body("result", equalTo("DENIED_UNPAID"))
                 .body("choPhepVao", equalTo(false));
 
-        // Lễ tân bỏ qua cảnh báo — được ghi lại rõ để truy trách nhiệm
+        // Gửi thêm cờ "override" cũ cũng không đổi được kết quả
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
                 .body(Map.of("memberId", memberId, "override", true))
                 .when().post("/check-ins")
                 .then().statusCode(200)
-                .body("result", equalTo("ALLOWED_OVERRIDE"))
-                .body("choPhepVao", equalTo(true));
+                .body("result", equalTo("DENIED_UNPAID"))
+                .body("choPhepVao", equalTo(false));
 
         assertThat(invoiceId).isPositive();
     }
@@ -463,8 +506,8 @@ class ThanhToanVaCheckInTest {
     }
 
     @Test
-    @DisplayName("Đang ở TRONG phòng mà lại quét vào thì bị đánh dấu nghi dùng chung tài khoản")
-    void nghiDungChungTaiKhoan() {
+    @DisplayName("Đang ở TRONG phòng mà lại quét vào thì bị từ chối kèm lý do")
+    void dangTrongPhongThiBiTuChoiKemLyDo() {
         kichHoatHopDong();
         quetVao();
 
@@ -472,7 +515,8 @@ class ThanhToanVaCheckInTest {
                 .body(Map.of("memberId", memberId))
                 .when().post("/check-ins")
                 .then().statusCode(200)
-                .body("incidentType", equalTo("SUSPECTED_SHARING"));
+                .body("result", equalTo("DENIED_ALREADY_INSIDE"))
+                .body("incidentNote", containsString("chưa Checkout"));
     }
 
     @Test
@@ -564,10 +608,15 @@ class ThanhToanVaCheckInTest {
 
     // ==================================================== tiện ích
 
-    private void moCa(int tienDauCa) {
-        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("openingBalance", tienDauCa))
+    private void moCa() {
+        given().header(auth(tokenLeTan))
                 .when().post("/billing/cash-shifts/open").then().statusCode(201);
+    }
+
+    private void dongCa(int demDuoc) {
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("countedCash", demDuoc))
+                .when().post("/billing/cash-shifts/close").then().statusCode(200);
     }
 
     /**
@@ -593,7 +642,7 @@ class ThanhToanVaCheckInTest {
     }
 
     private void kichHoatHopDong() {
-        moCa(0);
+        moCa();
         thuTien(xuatHoaDon(), 4_200_000, "CASH");
     }
 

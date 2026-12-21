@@ -112,6 +112,7 @@ class GiaoDichDongThoiTest {
     @Test
     @DisplayName("Nhiều khoản thu đồng thời cho cùng hóa đơn: không được thu vượt quá số nợ")
     void thuTienDongThoiKhongDuocVuotNo() throws Exception {
+        billingService.moCa(actorId); // mọi khoản thu đều phải thuộc một ca đang mở
         int soRequest = 10;
         var pool = Executors.newFixedThreadPool(soRequest);
         var batDau = new CountDownLatch(1);
@@ -123,7 +124,7 @@ class GiaoDichDongThoiTest {
                 try {
                     batDau.await();
                     billingService.thuTien(hoaDon.getId(), new BigDecimal("200000"),
-                            PaymentMethod.BANK_TRANSFER, actorId, "TT-test");
+                            PaymentMethod.BANK_TRANSFER, actorId);
                     thanhCong.incrementAndGet();
                 } catch (ApiException e) {
                     // Vì nợ (1.000.000) chia hết cho mỗi khoản (200.000), khoản thu thứ 6 trở
@@ -168,8 +169,7 @@ class GiaoDichDongThoiTest {
             pool.submit(() -> {
                 try {
                     batDau.await();
-                    int status = given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                            .body(Map.of("openingBalance", 500_000))
+                    int status = given().header(auth(tokenLeTan))
                             .when().post("/billing/cash-shifts/open").then().extract().statusCode();
                     maTrangThai.add(status);
                 } catch (Exception ignored) { }

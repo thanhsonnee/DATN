@@ -14,10 +14,7 @@ public record ExpenseResponse(
         BigDecimal amount,
         LocalDate spentAt,
         String spentByName,
-        String approvedByName,
-        String status,
         String paymentMethod,
-        String receiptUrl,
         String note,
         OffsetDateTime createdAt
 ) {
@@ -30,10 +27,7 @@ public record ExpenseResponse(
                 e.getAmount(),
                 e.getSpentAt(),
                 e.getSpentBy() != null ? e.getSpentBy().getPerson().getFullName() : null,
-                e.getApprovedBy() != null ? e.getApprovedBy().getPerson().getFullName() : null,
-                e.getStatus().name(),
                 e.getPaymentMethod().name(),
-                e.getReceiptUrl(),
                 e.getNote(),
                 e.getCreatedAt()
         );

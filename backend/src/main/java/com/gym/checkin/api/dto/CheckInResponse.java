@@ -30,7 +30,6 @@ public record CheckInResponse(
         LocalDate endDate,
         Long soNgayConLai,
 
-        String incidentType,
         String incidentNote,
         OffsetDateTime checkedInAt
 ) {
@@ -50,7 +49,6 @@ public record CheckInResponse(
                 c.getResult().name(), choVao, thongBaoCho(c.getResult().name(), conLai),
                 reg == null ? null : reg.getRegistrationCode(),
                 hetHan, conLai,
-                c.getIncidentType() == null ? null : c.getIncidentType().name(),
                 c.getIncidentNote(),
                 c.getCheckedInAt());
     }
@@ -61,11 +59,9 @@ public record CheckInResponse(
             case "ALLOWED" -> conLai == null
                     ? "Mời vào tập"
                     : "Mời vào tập — còn " + conLai + " ngày";
-            case "ALLOWED_OVERRIDE" -> "Đã cho vào dù còn nợ tiền — nhớ nhắc khách thanh toán";
             case "DENIED_EXPIRED"   -> "Gói đã hết hạn — mời khách gia hạn";
-            case "DENIED_FROZEN"    -> "Gói đang bảo lưu — cần kết thúc bảo lưu trước";
+            case "DENIED_FROZEN"    -> "Gói đang bảo lưu (lượt cũ, nay hội viên đang bảo lưu vẫn được vào tập)";
             case "DENIED_UNPAID"    -> "Chưa thanh toán / Chưa kích hoạt — vui lòng thu tiền trước khi vào tập";
-            case "DENIED_SUSPECT"   -> "Hội viên bị hạn chế — yêu cầu xuất trình giấy tờ";
             case "DENIED_ALREADY_INSIDE" -> "Hội viên đang ở trong phòng tập — kiểm tra lại trước khi cho vào lần nữa";
             case "DENIED_MANUAL" -> "Lễ tân đã từ chối yêu cầu vào tập";
             default -> "Không xác định được, kiểm tra lại";

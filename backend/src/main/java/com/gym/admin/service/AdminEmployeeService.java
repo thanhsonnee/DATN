@@ -99,10 +99,8 @@ public class AdminEmployeeService {
         employee.setDepartment(mapDepartment(req.role()));
         employee.setPosition(req.position());
         employee.setLevel(req.level());
-        employee.setEmploymentType(req.employmentType());
         employee.setBaseSalary(req.baseSalary());
         employee.setStartDate(req.startDate() != null ? req.startDate() : LocalDate.now());
-        employee.setStatus(EmployeeStatus.ACTIVE);
         employee = employeeRepo.save(employee);
 
         log.info("Admin tạo tài khoản nhân viên: employeeId={} employeeCode={} role={}",
@@ -165,7 +163,6 @@ public class AdminEmployeeService {
         user.setAutoLockedUntil(null);
         user.setStatus(UserStatus.ACTIVE);
         user.setLockedReason(null);
-        user.setLockedUntil(null);
         user.setTokenVersion(user.getTokenVersion() + 1);
         userRepo.save(user);
 

@@ -2,7 +2,6 @@ package com.gym.membership.service;
 
 import com.gym.billing.domain.PaymentMethod;
 import com.gym.billing.service.BillingService;
-import com.gym.billing.service.RevenueRecognitionService;
 import com.gym.common.exception.ApiException;
 import com.gym.common.util.CodeGenerator;
 import com.gym.identity.domain.*;
@@ -48,7 +47,6 @@ public class RegistrationService {
     private final ObjectProvider<BillingService> billingServiceProvider;
     private final ObjectProvider<LeadService> leadServiceProvider;
     private final SystemSettingService settings;
-    private final RevenueRecognitionService revenueRecognition;
     private final RegistrationAccessGuard accessGuard;
 
     // ------------------------------------------------------------- chốt mua
@@ -69,7 +67,6 @@ public class RegistrationService {
 
         Member member = memberRepo.findByPersonIdAndDeletedAtIsNull(person.getId())
                 .orElseGet(() -> createMember(person));
-        requireNotBlacklisted(member);
 
         BigDecimal discount = validateDiscount(req.discountAmount(), req.discountReason(), pkg.getPrice());
         Registration r = buildRegistration(member, pkg, discount, req.discountReason(), req.note(),
@@ -159,7 +156,6 @@ public class RegistrationService {
                     m.setPerson(person);
                     m.setMemberCode(codeGenerator.nextMemberCode());
                     m.setJoinDate(LocalDate.now());
-                    m.setStatus(MemberStatus.ACTIVE);
                     m.setSource(MemberSource.WALK_IN);
                     m = memberRepo.save(m);
                     log.info("Hội viên mới tại quầy: {} - {}", m.getMemberCode(), person.getFullName());
@@ -168,7 +164,6 @@ public class RegistrationService {
 
         Membership pkg = membershipService.require(req.membershipId());
         requirePackageOnSale(pkg);
-        requireNotBlacklisted(member);
 
         BigDecimal discount = validateDiscount(req.discountAmount(), req.discountReason(), pkg.getPrice());
         Registration r = buildRegistration(member, pkg, discount, req.discountReason(), req.note(),
@@ -226,7 +221,6 @@ public class RegistrationService {
             // Ngày bắt đầu tính là ngày đầu tiên, nên trừ đi 1
             r.setEndDate(start.plusDays(r.getDurationDays() - 1L));
         }
-        r.setActivatedAt(OffsetDateTime.now());
         r.setStatus(RegistrationStatus.ACTIVE);
 
         // CẤP BUỔI vào sổ cái, cùng giao dịch với việc kích hoạt: hoặc cả hai
@@ -310,7 +304,6 @@ public class RegistrationService {
         r.setFreezeReason(req.reason());
         r.setFreezeReasonType(req.reasonType() == null
                 ? FreezeReasonType.OTHER : FreezeReasonType.valueOf(req.reasonType()));
-        r.setFreezeAttachmentKey(req.attachmentKey());
         r.setFreezeStatus(FreezeStatus.PENDING);
         userRepo.findById(actorUserId).ifPresent(r::setFreezeRequestedBy);
 
@@ -356,8 +349,6 @@ public class RegistrationService {
         LocalDate oldEnd = r.getEndDate();
         if (oldEnd != null) {
             r.setEndDate(oldEnd.plusDays(days));
-            // Lịch doanh thu lùi theo hạn hợp đồng; kỳ đã ghi nhận giữ nguyên
-            revenueRecognition.doiLichKhiBaoLuu(r.getId(), r.getFreezeFromDate(), days);
         }
 
         // Đã tới ngày bắt đầu thì khóa luôn, chưa tới thì chờ job đêm chuyển sang FROZEN
@@ -486,8 +477,6 @@ public class RegistrationService {
 
         for (Registration r : expiredList) {
             r.setStatus(RegistrationStatus.COMPLETED);
-            r.setClosedAt(OffsetDateTime.now());
-            r.setCloseReason("EXPIRED");
 
             // Thu hồi số buổi còn dư trong sổ cái tín dụng
             try {
@@ -502,27 +491,6 @@ public class RegistrationService {
         }
 
         return expiredList.size();
-    }
-
-    /**
-     * Tự động hủy các hợp đồng PENDING_PAYMENT bị bỏ ngang quá 48 giờ (A2).
-     */
-    @Transactional
-    public int huyHopDongBoNgang() {
-        LocalDate hanCuoi = LocalDate.now().minusDays(2);
-        List<Registration> list = registrationRepo
-                .findByStatusAndDeletedAtIsNullAndContractDateBefore(RegistrationStatus.PENDING_PAYMENT, hanCuoi);
-
-        for (Registration r : list) {
-            r.setStatus(RegistrationStatus.CANCELLED);
-            r.setClosedAt(OffsetDateTime.now());
-            r.setCloseReason("UNPAID_TIMEOUT_48H");
-            registrationRepo.save(r);
-            huyHoaDonNeuCo(r.getId());
-            log.info("Hợp đồng {} bị hủy tự động do quá 48h chưa thanh toán", r.getRegistrationCode());
-        }
-
-        return list.size();
     }
 
     // ---------------------------------------------------------------- riêng tư
@@ -558,13 +526,6 @@ public class RegistrationService {
     private void requirePackageOnSale(Membership pkg) {
         if (pkg.getStatus() != MembershipStatus.ACTIVE) {
             throw ApiException.badRequest("PACKAGE_NOT_ON_SALE", "Gói tập này đã ngừng bán");
-        }
-    }
-
-    private void requireNotBlacklisted(Member member) {
-        if (member.getStatus() == MemberStatus.BLACKLISTED) {
-            throw ApiException.forbidden("MEMBER_BLACKLISTED",
-                    "Hội viên đang trong danh sách hạn chế, không thể mua gói");
         }
     }
 
@@ -660,19 +621,13 @@ public class RegistrationService {
      * trong sổ công nợ của lễ tân (Công nợ) dù chưa ai bấm "Xác nhận gói tập" —
      * trước đây hóa đơn chỉ được tạo lười lúc xác nhận, nên hợp đồng hội viên tự
      * đăng ký trên app hoàn toàn vô hình với danh sách công nợ cho tới lúc đó.
-     * Hạn thanh toán khớp mốc tự hủy 48h ở {@link #huyHopDongBoNgang}.
+     * Hạn thanh toán 2 ngày chỉ là mốc nhắc nợ; hết hạn hợp đồng vẫn được giữ chờ thu tiền,
+     * không bị tự hủy.
      */
     private void xuatHoaDonChoHopDongMoi(Registration r, Long actorUserId) {
         BillingService billing = billingServiceProvider.getIfAvailable();
         if (billing != null) {
             billing.xuatHoaDon(r.getId(), actorUserId, LocalDate.now().plusDays(2));
-        }
-    }
-
-    private void huyHoaDonNeuCo(Long registrationId) {
-        BillingService billing = billingServiceProvider.getIfAvailable();
-        if (billing != null) {
-            billing.huyHoaDonTheoHopDong(registrationId);
         }
     }
 
@@ -682,7 +637,6 @@ public class RegistrationService {
         m.setPerson(person);
         m.setMemberCode(codeGenerator.nextMemberCode());
         m.setJoinDate(LocalDate.now());
-        m.setStatus(MemberStatus.ACTIVE);
         m.setSource(MemberSource.APP_SELF);
         m = memberRepo.save(m);
         log.info("Hội viên mới: {} - {}", m.getMemberCode(), person.getFullName());

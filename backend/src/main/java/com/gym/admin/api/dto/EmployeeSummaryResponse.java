@@ -2,7 +2,6 @@ package com.gym.admin.api.dto;
 
 import com.gym.identity.domain.Department;
 import com.gym.identity.domain.Employee;
-import com.gym.identity.domain.EmployeeStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -16,7 +15,6 @@ public record EmployeeSummaryResponse(
         String email,
         Department department,
         String position,
-        EmployeeStatus status,
         LocalDate startDate,
         BigDecimal baseSalary
 ) {
@@ -29,7 +27,6 @@ public record EmployeeSummaryResponse(
                 e.getPerson().getEmail(),
                 e.getDepartment(),
                 e.getPosition(),
-                e.getStatus(),
                 e.getStartDate(),
                 e.getBaseSalary());
     }

@@ -25,7 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
 /**
- * Trong kỳ bảo lưu hội viên KHÔNG được vào tập; hết bảo lưu thì vào lại bình thường.
+ * Hội viên đang bảo lưu mà đến tập thì VẪN được vào: bảo lưu kết thúc sớm từ hôm đó, hợp đồng
+ * chạy lại và những ngày bảo lưu chưa dùng được trừ khỏi hạn hợp đồng.
  *
  * <p>Ngày bảo lưu được chỉnh thẳng trong CSDL để mô phỏng "hôm nay nằm trong kỳ bảo lưu"
  * mà không phải chờ thời gian trôi qua.
@@ -61,7 +62,7 @@ class BaoLuuChanCheckInTest {
 
         jdbc.execute("SET session_replication_role = replica");
         jdbc.execute("TRUNCATE persons, users, members, employees, registrations, "
-                   + "session_credit_ledger, invoices, payments, cash_shifts, check_ins, revenue_schedules "
+                   + "session_credit_ledger, invoices, payments, cash_shifts, check_ins "
                    + "RESTART IDENTITY CASCADE");
         jdbc.execute("SET session_replication_role = DEFAULT");
         for (String seq : new String[]{"member_code_seq", "registration_code_seq",
@@ -85,8 +86,11 @@ class BaoLuuChanCheckInTest {
                 .body(Map.of("membershipId", idGoi))
                 .when().post("/registrations").then().statusCode(201)
                 .extract().path("id");
+        // Mọi khoản thu (kể cả chuyển khoản) phải thuộc một ca nên lễ tân mở ca trước
+        given().header(auth(tokenLeTan))
+                .when().post("/billing/cash-shifts/open").then().statusCode(201);
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
-                .body(Map.of("method", "VIETQR"))
+                .body(Map.of("method", "BANK_TRANSFER"))
                 .when().post("/billing/registrations/" + registrationId + "/confirm")
                 .then().statusCode(200);
         memberId = jdbc.queryForObject("SELECT id FROM members LIMIT 1", Integer.class);
@@ -110,25 +114,57 @@ class BaoLuuChanCheckInTest {
     }
 
     @Test
-    @DisplayName("Hôm nay nằm trong kỳ bảo lưu thì BỊ CHẶN, kể cả khi job đêm chưa chạy")
-    void trongKyBaoLuuBiChanKhiJobChuaChay() {
+    @DisplayName("Hôm nay nằm trong kỳ bảo lưu thì VẪN CHO VÀO, bảo lưu kết thúc sớm và trả lại ngày chưa dùng")
+    void trongKyBaoLuuVanVaoDuocVaKetThucSom() {
         datKyBaoLuu(-1, 5);          // hôm qua → 5 ngày nữa, nhưng job chưa đổi status
+        LocalDate hanCu = hanHopDong();
 
         assertThat(trangThaiHopDong()).as("Job chưa chạy nên status còn ACTIVE").isEqualTo("ACTIVE");
         quetVao().then().statusCode(200)
-                .body("result", equalTo("DENIED_FROZEN"))
-                .body("choPhepVao", equalTo(false));
+                .body("result", equalTo("ALLOWED"))
+                .body("choPhepVao", equalTo(true));
+
+        assertThat(trangThaiHopDong()).isEqualTo("ACTIVE");
+        assertThat(trangThaiBaoLuu()).isEqualTo("ENDED");
+        // Đã dùng 1 ngày bảo lưu (hôm qua), 5 ngày còn lại (hôm nay → +5) trả về hạn hợp đồng
+        assertThat(ngayCuoiBaoLuu()).isEqualTo(LocalDate.now().minusDays(1));
+        assertThat(hanHopDong()).isEqualTo(hanCu.minusDays(6));
     }
 
     @Test
-    @DisplayName("Job đêm khóa hợp đồng khi tới ngày bảo lưu và mở lại khi hết bảo lưu")
-    void jobDemKhoaVaMoLaiHopDong() {
+    @DisplayName("Đến tập ngay ngày đầu kỳ bảo lưu: vào được, tính tối thiểu 1 ngày bảo lưu đã dùng")
+    void denTapNgayDauKyBaoLuu() {
+        datKyBaoLuu(0, 5);           // hôm nay → 5 ngày nữa (6 ngày)
+        LocalDate hanCu = hanHopDong();
+
+        quetVao().then().body("result", equalTo("ALLOWED"));
+
+        assertThat(trangThaiBaoLuu()).isEqualTo("ENDED");
+        assertThat(ngayCuoiBaoLuu()).isEqualTo(LocalDate.now());
+        assertThat(hanHopDong()).isEqualTo(hanCu.minusDays(5));
+    }
+
+    @Test
+    @DisplayName("Job đêm đã khóa hợp đồng (FROZEN): hội viên đến tập thì hợp đồng mở lại ACTIVE và vào được")
+    void hopDongDaFrozenDenTapThiMoLai() {
         datKyBaoLuu(-1, 5);
         assertThat(registrationService.capNhatTrangThaiBaoLuu()).isEqualTo(1);
-
         assertThat(trangThaiHopDong()).isEqualTo("FROZEN");
         assertThat(trangThaiBaoLuu()).isEqualTo("ACTIVE");
-        quetVao().then().body("result", equalTo("DENIED_FROZEN"));
+
+        quetVao().then().body("result", equalTo("ALLOWED"));
+
+        assertThat(trangThaiHopDong()).isEqualTo("ACTIVE");
+        assertThat(trangThaiBaoLuu()).isEqualTo("ENDED");
+    }
+
+    @Test
+    @DisplayName("Job đêm mở lại hợp đồng khi hết bảo lưu mà hội viên không đến, hạn hợp đồng giữ nguyên")
+    void jobDemMoLaiKhiHetBaoLuu() {
+        datKyBaoLuu(-1, 5);
+        registrationService.capNhatTrangThaiBaoLuu();
+        assertThat(trangThaiHopDong()).isEqualTo("FROZEN");
+        LocalDate hanCu = hanHopDong();
 
         // Hết bảo lưu: hôm qua là ngày cuối
         datKyBaoLuu(-10, -1);
@@ -136,7 +172,38 @@ class BaoLuuChanCheckInTest {
 
         assertThat(trangThaiHopDong()).isEqualTo("ACTIVE");
         assertThat(trangThaiBaoLuu()).isEqualTo("ENDED");
+        assertThat(hanHopDong()).isEqualTo(hanCu);
         quetVao().then().body("result", equalTo("ALLOWED"));
+    }
+
+    @Test
+    @DisplayName("Kỳ bảo lưu đã qua nhưng job chưa chạy (còn FROZEN): vào được, hạn hợp đồng không bị trừ")
+    void hetBaoLuuNhungJobChuaChay() {
+        datKyBaoLuu(-1, 5);
+        registrationService.capNhatTrangThaiBaoLuu();
+        LocalDate hanCu = hanHopDong();
+        datKyBaoLuu(-10, -1);        // kỳ bảo lưu đã kết thúc, status vẫn FROZEN
+
+        quetVao().then().body("result", equalTo("ALLOWED"));
+
+        assertThat(trangThaiHopDong()).isEqualTo("ACTIVE");
+        assertThat(hanHopDong()).isEqualTo(hanCu);
+    }
+
+    @Test
+    @DisplayName("Xem trước cho hội viên đang bảo lưu: cho vào và không thay đổi hợp đồng")
+    void xemTruocKhongDoiHopDong() {
+        datKyBaoLuu(-1, 5);
+        LocalDate hanCu = hanHopDong();
+
+        given().header(auth(tokenLeTan))
+                .when().get("/check-ins/preview/" + memberId)
+                .then().statusCode(200)
+                .body("result", equalTo("ALLOWED"))
+                .body("choPhepVao", equalTo(true));
+
+        assertThat(trangThaiBaoLuu()).isEqualTo("APPROVED");
+        assertThat(hanHopDong()).isEqualTo(hanCu);
     }
 
     @Test
@@ -164,6 +231,14 @@ class BaoLuuChanCheckInTest {
 
     private String trangThaiHopDong() {
         return jdbc.queryForObject("SELECT status FROM registrations WHERE id = ?", String.class, registrationId);
+    }
+
+    private LocalDate hanHopDong() {
+        return jdbc.queryForObject("SELECT end_date FROM registrations WHERE id = ?", LocalDate.class, registrationId);
+    }
+
+    private LocalDate ngayCuoiBaoLuu() {
+        return jdbc.queryForObject("SELECT freeze_to_date FROM registrations WHERE id = ?", LocalDate.class, registrationId);
     }
 
     private String trangThaiBaoLuu() {

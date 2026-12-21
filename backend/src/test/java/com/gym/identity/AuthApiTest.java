@@ -1,6 +1,7 @@
 package com.gym.identity;
 
 import com.gym.identity.domain.UserRole;
+import com.gym.identity.domain.UserStatus;
 import com.gym.identity.repository.UserRepository;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
@@ -204,7 +205,7 @@ class AuthApiTest {
         assertThat(user.getAutoLockedUntil()).isNotNull();
 
         // Khóa TỰ ĐỘNG không được đụng tới lệnh khóa thủ công của Admin
-        assertThat(user.getLockedUntil()).isNull();
+        assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
 
         given().contentType(ContentType.JSON)
                 .body(Map.of("username", PHONE, "password", PASSWORD))
@@ -228,7 +229,6 @@ class AuthApiTest {
 
         var user = userRepo.findByUsernameAndDeletedAtIsNull(PHONE).orElseThrow();
         assertThat(user.getFailedAttempts()).isZero();
-        assertThat(user.getLastLoginAt()).isNotNull();
     }
 
     // -------------------------------------------------------- làm mới token

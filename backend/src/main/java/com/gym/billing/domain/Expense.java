@@ -42,20 +42,9 @@ public class Expense {
     @JoinColumn(name = "spent_by")
     private User spentBy;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "approved_by")
-    private User approvedBy;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20)
-    private ExpenseStatus status = ExpenseStatus.APPROVED;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", nullable = false, length = 20)
     private PaymentMethod paymentMethod = PaymentMethod.BANK_TRANSFER;
-
-    @Column(name = "receipt_url", length = 500)
-    private String receiptUrl;
 
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
