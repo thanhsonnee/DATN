@@ -181,15 +181,19 @@ function HangDoiTuCheckIn() {
                className={`space-y-3 rounded-lg border p-4
                           ${yc.choPhepVao ? 'border-emerald-200 bg-emerald-50/50' : 'border-red-200 bg-red-50/50'}`}>
             <div className="flex flex-col sm:flex-row items-start gap-4">
-              {/* Ảnh cỡ lớn giống hệt "Tìm hội viên" để lễ tân đối chiếu người thật */}
-              {yc.photoKey ? (
-                <img src={`/api/v1/files/photos/${yc.photoKey}`} alt={yc.memberName}
-                     className="h-56 w-56 shrink-0 mx-auto sm:mx-0 rounded-xl object-cover border-2 border-slate-200 shadow-sm" />
-              ) : (
-                <div className="grid h-56 w-56 shrink-0 mx-auto sm:mx-0 place-items-center rounded-xl bg-slate-100 border-2 border-dashed border-slate-300 text-center p-2 text-sm text-slate-400">
-                  Chưa có ảnh khuôn mặt
-                </div>
-              )}
+              {/* Ảnh cỡ lớn giống hệt "Tìm hội viên" để lễ tân đối chiếu người thật.
+                  Tải/đổi/xóa ảnh ngay tại đây, không phải tìm lại hội viên mới upload được. */}
+              <div className="flex flex-col items-center shrink-0 mx-auto sm:mx-0">
+                {yc.photoKey ? (
+                  <img src={`/api/v1/files/photos/${yc.photoKey}`} alt={yc.memberName}
+                       className="h-56 w-56 rounded-xl object-cover border-2 border-slate-200 shadow-sm" />
+                ) : (
+                  <div className="grid h-56 w-56 place-items-center rounded-xl bg-slate-100 border-2 border-dashed border-slate-300 text-center p-2 text-sm text-slate-400">
+                    Chưa có ảnh khuôn mặt
+                  </div>
+                )}
+                <NutAnhHoSo memberId={yc.memberId} memberName={yc.memberName} coAnh={!!yc.photoKey} />
+              </div>
 
               <div className="flex-1 w-full space-y-2">
                 <p className="text-lg font-semibold text-slate-900">{yc.memberName}</p>
@@ -262,9 +266,6 @@ function TrangThaiTruoc({ dangTai, xemTruoc, dangGui, onXacNhan }: {
   dangGui: boolean
   onXacNhan: () => void
 }) {
-  const uploadPhoto = useUploadMemberPhoto()
-  const deletePhoto = useDeleteMemberPhoto()
-
   if (dangTai || !xemTruoc) {
     return <p className="py-2 text-sm text-slate-400">Đang kiểm tra tình trạng…</p>
   }
@@ -294,36 +295,8 @@ function TrangThaiTruoc({ dangTai, xemTruoc, dangGui, onXacNhan }: {
             </div>
           )}
 
-          <div className="mt-2 flex items-center gap-2">
-            <label className="flex items-center justify-center gap-1 rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm border border-slate-300 hover:bg-slate-50 cursor-pointer transition">
-              <span>{uploadPhoto.isPending ? 'Đang tải…' : '📷 Tải/Đổi ảnh'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                disabled={uploadPhoto.isPending}
-                onChange={(e) => {
-                  const f = e.target.files?.[0]
-                  if (f) uploadPhoto.mutate({ memberId: xemTruoc.memberId, file: f })
-                }}
-              />
-            </label>
-
-            {xemTruoc.photoKey && (
-              <button
-                type="button"
-                disabled={deletePhoto.isPending}
-                onClick={() => {
-                  if (window.confirm(`Xóa ảnh chân dung của ${xemTruoc.memberName}?`)) {
-                    deletePhoto.mutate(xemTruoc.memberId)
-                  }
-                }}
-                className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-red-600 shadow-sm border border-red-200 hover:bg-red-50 transition disabled:opacity-60"
-              >
-                {deletePhoto.isPending ? 'Đang xóa…' : '🗑 Xóa ảnh'}
-              </button>
-            )}
-          </div>
+          <NutAnhHoSo memberId={xemTruoc.memberId} memberName={xemTruoc.memberName}
+                      coAnh={!!xemTruoc.photoKey} />
         </div>
 
         <dl className="flex-1 space-y-2 text-base w-full">
@@ -338,13 +311,6 @@ function TrangThaiTruoc({ dangTai, xemTruoc, dangGui, onXacNhan }: {
         </dl>
       </div>
 
-      {uploadPhoto.error instanceof Error && (
-        <Alert tone="error">{uploadPhoto.error.message}</Alert>
-      )}
-      {deletePhoto.error instanceof Error && (
-        <Alert tone="error">{deletePhoto.error.message}</Alert>
-      )}
-
       {choVao ? (
         <Button className="w-full" loading={dangGui} onClick={onXacNhan}>
           Xác nhận vào tập
@@ -353,6 +319,62 @@ function TrangThaiTruoc({ dangTai, xemTruoc, dangGui, onXacNhan }: {
         <Button className="w-full opacity-60 cursor-not-allowed" disabled>
           Không thể cho vào (Chưa thanh toán / Không hợp lệ)
         </Button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Nút tải/đổi/xóa ảnh chân dung của một hội viên, đặt ngay dưới ảnh để lễ tân thao tác
+ * tại chỗ. Dùng chung cho thẻ "Yêu cầu check-in từ app" và thẻ "Tìm hội viên".
+ */
+function NutAnhHoSo({ memberId, memberName, coAnh }: {
+  memberId: number
+  memberName: string
+  coAnh: boolean
+}) {
+  const uploadPhoto = useUploadMemberPhoto()
+  const deletePhoto = useDeleteMemberPhoto()
+
+  return (
+    <div className="mt-2 flex w-56 flex-col items-center gap-1">
+      <div className="flex items-center gap-2">
+        <label className="flex items-center justify-center gap-1 rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm border border-slate-300 hover:bg-slate-50 cursor-pointer transition">
+          <span>{uploadPhoto.isPending ? 'Đang tải…' : '📷 Tải/Đổi ảnh'}</span>
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            disabled={uploadPhoto.isPending}
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) uploadPhoto.mutate({ memberId, file: f })
+              e.target.value = ''   // cho phép chọn lại đúng file vừa chọn nếu lần trước lỗi
+            }}
+          />
+        </label>
+
+        {coAnh && (
+          <button
+            type="button"
+            disabled={deletePhoto.isPending}
+            onClick={() => {
+              if (window.confirm(`Xóa ảnh chân dung của ${memberName}?`)) {
+                deletePhoto.mutate(memberId)
+              }
+            }}
+            className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-red-600 shadow-sm border border-red-200 hover:bg-red-50 transition disabled:opacity-60"
+          >
+            {deletePhoto.isPending ? 'Đang xóa…' : '🗑 Xóa ảnh'}
+          </button>
+        )}
+      </div>
+
+      {uploadPhoto.error instanceof Error && (
+        <p className="text-center text-xs text-red-600">{uploadPhoto.error.message}</p>
+      )}
+      {deletePhoto.error instanceof Error && (
+        <p className="text-center text-xs text-red-600">{deletePhoto.error.message}</p>
       )}
     </div>
   )

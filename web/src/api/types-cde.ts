@@ -59,7 +59,7 @@ export interface SoCai {
 // ------------------------------------------------------------ thanh toán
 
 export type InvoiceStatus =
-  | 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED'
+  | 'UNPAID' | 'PARTIALLY_PAID' | 'PAID'
 
 export type PaymentMethod =
   | 'CASH' | 'BANK_TRANSFER' | 'CARD_POS' | 'E_WALLET'
@@ -99,9 +99,9 @@ export interface CashShift {
   openedAt: string
   closedAt: string | null
   openingBalance: number
-  /** Số hệ thống tính ra là phải có trong két. */
+  /** Số hệ thống tính ra: tiền đầu ca + tổng mọi khoản thu trong ca (mọi hình thức). */
   expectedCash: number | null
-  /** Số lễ tân đếm được. */
+  /** Tổng số tiền lễ tân thực nhận được (mọi hình thức). */
   countedCash: number | null
   /** Âm là thiếu tiền so với sổ. */
   difference: number | null
@@ -113,7 +113,7 @@ export interface CashShift {
 export interface TienDauCa {
   openingBalance: number
   /**
-   * CA_DAU_TIEN: chưa có ca nào đóng; NOI_TIEP_CA_TRUOC: nối tiếp số đếm được của ca
+   * CA_DAU_TIEN: chưa có ca nào đóng; NOI_TIEP_CA_TRUOC: nối tiếp tổng thu thực nhận của ca
    * gần nhất; KE_TOAN_DA_NHAN: kế toán đã nhận tiền của ca gần nhất nên về 0.
    */
   source: 'CA_DAU_TIEN' | 'NOI_TIEP_CA_TRUOC' | 'KE_TOAN_DA_NHAN'
@@ -238,7 +238,7 @@ export interface RevenueReport {
 }
 
 // E4: Bảng lương
-export type PayrollStatus = 'DRAFT' | 'APPROVED' | 'PAID' | 'CANCELLED'
+export type PayrollStatus = 'DRAFT' | 'APPROVED' | 'PAID'
 
 export interface PayrollItem {
   id: number
@@ -284,7 +284,6 @@ export type ExpenseCategory =
   | 'RENT'
   | 'UTILITIES'
   | 'EQUIPMENT_MAINTENANCE'
-  | 'SALARY'
   | 'SUPPLIES'
   | 'MARKETING'
   | 'OTHER'
@@ -324,7 +323,7 @@ export interface CaDoiSoat {
   employeeName: string
   openedAt: string
   closedAt: string
-  /** Kết quả lễ tân tự đối soát két: CLOSED = khớp, DISCREPANCY = lệch. */
+  /** Kết quả lễ tân tự đối soát tổng thu: CLOSED = khớp, DISCREPANCY = lệch. */
   shiftStatus: 'CLOSED' | 'DISCREPANCY'
   openingBalance: number
   expectedCash: number | null
@@ -429,6 +428,8 @@ export interface Equipment {
   id: number
   name: string
   roomName: string | null
+  /** Số lượng cái của loại/khu thiết bị này; trạng thái áp dụng chung cho cả dòng. */
+  quantity: number
   status: EquipmentStatus
   note: string | null
 }
@@ -509,27 +510,83 @@ export interface AdminMembersOverview {
   frozenCount: number
 }
 
+export interface AdminExpenseLine {
+  category: ExpenseCategory
+  amount: number
+}
+
+/** Doanh thu & chi phí của tháng `month`/`year`; công nợ luôn tính tại thời điểm hiện tại. */
 export interface AdminRevenueOverview {
-  revenueThisMonth: number
-  unpaidOverdueAmount: number
-  unpaidOverdueCount: number
+  month: number
+  year: number
+  revenue: number
+  /** Chi phí vận hành đã ghi sổ trong tháng, không gồm lương. */
+  operatingExpenses: number
+  expensesByCategory: AdminExpenseLine[]
+  /** Bảng lương đã duyệt/đã trả của tháng; chưa có thì lấy khoản chi nhóm lương. */
+  salaryCost: number
+  totalCost: number
+  /** Doanh thu trừ tổng chi phí. */
+  balance: number
 }
 
 export interface AdminOperationsToday {
   checkInsToday: number
   deniedToday: number
   openCashShifts: number
-  cashShiftDiscrepancies: number
   openFeedbacksCount: number
-  urgentFeedbacksCount: number
   equipmentNeedsRepairCount: number
   draftPayrollRunsCount: number
+}
+
+/** Lễ tân đóng ca với tiền đếm được lệch sổ (`difference` âm = thiếu). */
+export interface AdminReceptionistShortfall {
+  shiftId: number
+  employeeCode: string
+  employeeName: string
+  openedAt: string
+  closedAt: string
+  expected: number
+  counted: number
+  difference: number
+  reason: string | null
+}
+
+/** Một lần Kế toán nhận tiền của ca mà còn thiếu. */
+export interface AdminAccountantShortfall {
+  receiptId: number
+  shiftId: number
+  receptionistCode: string
+  receptionistName: string
+  shiftClosedAt: string
+  accountantName: string
+  receivedAt: string
+  received: number
+  outstandingAfter: number
+  reason: string | null
+  /** false = sau đó đã nhận bổ sung đủ. */
+  stillOutstanding: boolean
+}
+
+export interface AdminCashShiftIssues {
+  receptionist: AdminReceptionistShortfall[]
+  accountant: AdminAccountantShortfall[]
+}
+
+/** Lợi nhuận một tháng của năm đang xem; tháng chưa tới thì 3 số tiền là null. */
+export interface AdminMonthlyProfit {
+  month: number
+  revenue: number | null
+  totalCost: number | null
+  profit: number | null
 }
 
 export interface AdminDashboard {
   membersOverview: AdminMembersOverview
   revenueOverview: AdminRevenueOverview
   operationsToday: AdminOperationsToday
+  cashShiftIssues: AdminCashShiftIssues
+  monthlyProfit: AdminMonthlyProfit[]
 }
 
 

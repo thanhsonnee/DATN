@@ -50,8 +50,6 @@ export function tenTrangThaiHoaDon(status: string): string {
     UNPAID: 'Chưa thanh toán',
     PARTIALLY_PAID: 'Thanh toán một phần',
     PAID: 'Đã thanh toán',
-    OVERDUE: 'Quá hạn',
-    CANCELLED: 'Đã hủy',
   }
   return map[status] ?? status
 }
@@ -111,3 +109,15 @@ export function tenTrangThaiThietBi(status: string): string {
   return map[status] ?? status
 }
 
+
+export function tenNhomChiPhi(category: string): string {
+  const map: Record<string, string> = {
+    RENT: 'Mặt bằng',
+    UTILITIES: 'Điện / Nước',
+    EQUIPMENT_MAINTENANCE: 'Bảo trì máy',
+    SUPPLIES: 'Vật tư',
+    MARKETING: 'Marketing',
+    OTHER: 'Khác',
+  }
+  return map[category] ?? category
+}

@@ -10,10 +10,16 @@ import type {
   TrainerLevel,
 } from '@/api/types-cde'
 
-export function useAdminDashboard() {
+/** `ky` = 'YYYY-MM' (kỳ xem doanh thu/chi phí/ca thiếu tiền); bỏ trống = tháng hiện tại. */
+export function useAdminDashboard(ky?: string) {
   return useQuery({
-    queryKey: ['admin', 'dashboard'],
-    queryFn: () => api.get<AdminDashboard>('/admin/dashboard'),
+    queryKey: ['admin', 'dashboard', ky ?? 'hien-tai'],
+    queryFn: () => {
+      const [nam, thang] = ky ? ky.split('-') : []
+      return api.get<AdminDashboard>(
+        ky ? `/admin/dashboard?month=${Number(thang)}&year=${Number(nam)}` : '/admin/dashboard')
+    },
+    placeholderData: (truoc) => truoc,
   })
 }
 
