@@ -21,6 +21,7 @@ public class PtSessionJobs {
      * liệu không làm chậm ai.
      */
     @Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")
+    //cron: biểu thức xác định thời điểm chạy
     public void tuDuyetBuoiQuaHan() {
         try {
             int soLuong = ptSessionService.tuDuyetBuoiQuaHan();

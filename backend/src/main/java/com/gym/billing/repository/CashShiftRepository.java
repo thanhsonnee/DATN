@@ -46,6 +46,10 @@ public interface CashShiftRepository extends JpaRepository<CashShift, Long> {
     @Query("SELECT c FROM CashShift c WHERE c.id = :id")
     Optional<CashShift> khoaCa(@Param("id") Long id);
 
+    /** Dashboard Admin: ca lệch quỹ có giờ đóng trong [tu, den), mới nhất trước. */
+    List<CashShift> findByStatusAndClosedAtGreaterThanEqualAndClosedAtLessThanOrderByClosedAtDescIdDesc(
+            CashShiftStatus status, OffsetDateTime tu, OffsetDateTime den);
+
     /** Dùng cho dashboard Admin: ca đang mở, ca lệch quỹ. */
     long countByStatus(CashShiftStatus status);
 }

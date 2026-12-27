@@ -149,11 +149,17 @@ public class CheckInService {
      * <p>Hợp đồng đang bảo lưu KHÔNG bị chặn: hội viên đến tập thì vẫn cho vào, hợp đồng được
      * mở lại ({@link Registration#ketThucBaoLuuSom}). Hợp đồng đang chạy bình thường luôn được
      * ưu tiên trước, chỉ khi không có mới xét tới hợp đồng đang bảo lưu.
+     *
+     * <p>Hợp đồng NỐI TIẾP (mua thêm gói cùng loại khi gói cũ còn sống) có status ACTIVE ngay khi
+     * đã thu tiền nhưng ngày bắt đầu nằm ở tương lai, sau khi gói cũ kết thúc. Hợp đồng chưa tới ngày
+     * bắt đầu thì chưa dùng được, nếu không hội viên đang bảo lưu gói đầu sẽ bị coi là "đang chạy"
+     * bằng gói nối tiếp và không được báo là đang bảo lưu.
      */
     private TrangThaiHopDong xacDinhTrangThaiHopDong(List<Registration> hopDongs, LocalDate homNay) {
         Registration dangChay = hopDongs.stream()
                 .filter(r -> r.allowsCheckIn()
                           && !r.dangTrongKyBaoLuu(homNay)
+                          && daBatDau(r, homNay)
                           && conHan(r, homNay))
                 .findFirst().orElse(null);
         boolean moLaiBaoLuu = false;
@@ -175,10 +181,13 @@ public class CheckInService {
 
         boolean conNo = invoiceRepo.findByRegistrationIdAndDeletedAtIsNull(dangChay.getId())
                 .map(inv -> inv.getStatus() == InvoiceStatus.UNPAID
-                         || inv.getStatus() == InvoiceStatus.PARTIALLY_PAID
-                         || inv.getStatus() == InvoiceStatus.OVERDUE)
+                         || inv.getStatus() == InvoiceStatus.PARTIALLY_PAID)
                 .orElse(false);
         return new TrangThaiHopDong(dangChay, moLaiBaoLuu, null, conNo);
+    }
+
+    private static boolean daBatDau(Registration r, LocalDate homNay) {
+        return r.getStartDate() == null || !r.getStartDate().isAfter(homNay);
     }
 
     private static boolean conHan(Registration r, LocalDate homNay) {

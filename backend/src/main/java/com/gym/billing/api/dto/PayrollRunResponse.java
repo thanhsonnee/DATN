@@ -1,5 +1,6 @@
 package com.gym.billing.api.dto;
 
+import com.gym.billing.domain.PayrollItem;
 import com.gym.billing.domain.PayrollRun;
 
 import java.math.BigDecimal;
@@ -30,7 +31,7 @@ public record PayrollRunResponse(
         List<PayrollItemResponse> items = pr.getItems() != null
                 ? pr.getItems().stream().map(PayrollItemResponse::from).toList() : List.of();
         boolean hasManualEdits = pr.getItems() != null
-                && pr.getItems().stream().anyMatch(i -> Boolean.TRUE.equals(i.getManuallyEdited()));
+                && pr.getItems().stream().anyMatch(PayrollRunResponse::daChinhTay);
 
         return new PayrollRunResponse(
                 pr.getId(),
@@ -52,5 +53,15 @@ public record PayrollRunResponse(
                 hasManualEdits,
                 items
         );
+    }
+
+    /**
+     * Dòng lương đã được chỉnh tay — để cảnh báo trước khi tính lại đè mất. Lúc mới tính,
+     * thưởng và phạt bằng 0, ghi chú trống, nên chỉ cần một trong ba có giá trị.
+     */
+    private static boolean daChinhTay(PayrollItem item) {
+        return item.getBonusAmount().signum() != 0
+                || item.getDeductionAmount().signum() != 0
+                || (item.getNote() != null && !item.getNote().isBlank());
     }
 }

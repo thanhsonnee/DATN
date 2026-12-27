@@ -246,8 +246,8 @@ class ThanhToanVaCheckInTest {
     }
 
     @Test
-    @DisplayName("Đã mở ca: chuyển khoản gắn đúng ca đang mở, nhưng không cộng vào tiền mặt kỳ vọng")
-    void chuyenKhoanGanCaNhungKhongVaoTienMat() {
+    @DisplayName("Đã mở ca: chuyển khoản gắn đúng ca đang mở và được cộng vào số phải có của ca")
+    void chuyenKhoanGanCaVaCongVaoSoPhaiCo() {
         moCa();
         int invoiceId = xuatHoaDon();
 
@@ -259,12 +259,20 @@ class ThanhToanVaCheckInTest {
 
         assertThat(trangThaiHopDong()).isEqualTo("ACTIVE");
 
-        // Không thu tiền mặt nào nên két phải có đúng bằng tiền đầu ca
+        // Số phải có tính cả chuyển khoản: đầu ca 0 + 4.200.000 chuyển khoản
         given().contentType(ContentType.JSON).header(auth(tokenLeTan))
                 .body(Map.of("countedCash", 0))
                 .when().post("/billing/cash-shifts/close")
+                .then().statusCode(400)
+                .body("code", equalTo("REASON_REQUIRED"));
+
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("countedCash", 4_200_000))
+                .when().post("/billing/cash-shifts/close")
                 .then().statusCode(200)
-                .body("status", equalTo("CLOSED"));
+                .body("status", equalTo("CLOSED"))
+                .body("expectedCash", comparesEqualTo(4200000f))
+                .body("difference", comparesEqualTo(0f));
     }
 
     @Test

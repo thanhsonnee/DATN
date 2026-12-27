@@ -194,8 +194,6 @@ public class PayrollService {
         if (req.note() != null) {
             item.setNote(req.note());
         }
-        item.setManuallyEdited(true);
-
         BigDecimal net = item.getBaseSalary()
                 .add(item.getPtCommission())
                 .add(item.getSalesCommission())

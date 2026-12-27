@@ -12,11 +12,14 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 /**
- * Ca làm việc và đối soát tiền mặt của lễ tân.
+ * Ca làm việc và đối soát tiền thu được của lễ tân.
  *
  * <p>Bảng duy nhất trong nhóm thanh toán nói về <b>nhân viên</b> chứ không phải
- * khách hàng. Mọi khoản thu tiền mặt bắt buộc gắn với một ca, nhờ vậy cuối ca
- * đếm được và phát hiện ngay nếu thiếu hụt.
+ * khách hàng. Mọi khoản thu thành công (mọi hình thức) bắt buộc gắn với một ca,
+ * nhờ vậy cuối ca tổng hợp được và phát hiện ngay nếu thiếu hụt.
+ *
+ * <p>Hai cột {@code expected_cash}/{@code counted_cash} giữ tên cũ nhưng là tổng
+ * của MỌI hình thức thanh toán, không riêng tiền mặt.
  */
 @Entity
 @Table(name = "cash_shifts")
@@ -41,11 +44,11 @@ public class CashShift {
     @Column(name = "opening_balance", nullable = false, precision = 14, scale = 2)
     private BigDecimal openingBalance = BigDecimal.ZERO;
 
-    /** Số tiền lễ tân ĐẾM ĐƯỢC lúc đóng ca. */
+    /** Tổng số tiền lễ tân THỰC NHẬN được lúc đóng ca (mọi hình thức). */
     @Column(name = "counted_cash", precision = 14, scale = 2)
     private BigDecimal countedCash;
 
-    /** Số hệ thống tính ra: đầu ca cộng tổng thu tiền mặt trong ca. */
+    /** Số hệ thống tính ra: đầu ca cộng tổng thu (mọi hình thức) trong ca. */
     @Column(name = "expected_cash", precision = 14, scale = 2)
     private BigDecimal expectedCash;
 

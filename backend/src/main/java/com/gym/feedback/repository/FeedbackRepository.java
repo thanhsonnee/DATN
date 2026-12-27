@@ -25,7 +25,4 @@ public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
 
     /** Phản hồi còn cần xử lý (chưa RESOLVED/CLOSED) — dùng cho dashboard Admin. */
     long countByStatusIn(List<FeedbackStatus> statuses);
-
-    /** Phản hồi khẩn cấp còn mở (vd. đánh giá PT thấp điểm) — dùng cho dashboard Admin. */
-    long countByUrgentTrueAndStatusIn(List<FeedbackStatus> statuses);
 }

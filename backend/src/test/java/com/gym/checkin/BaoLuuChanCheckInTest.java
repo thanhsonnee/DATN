@@ -22,6 +22,7 @@ import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 
 /**
@@ -213,6 +214,43 @@ class BaoLuuChanCheckInTest {
         jdbc.update("UPDATE registrations SET freeze_status = 'REJECTED' WHERE id = ?", registrationId);
 
         quetVao().then().body("result", equalTo("ALLOWED"));
+    }
+
+    @Test
+    @DisplayName("Có gói nối tiếp chưa tới ngày bắt đầu: vẫn báo hội viên đang bảo lưu gói đầu, không lấy gói nối tiếp để cho vào")
+    void goiNoiTiepChuaBatDauKhongThayTheGoiDangBaoLuu() {
+        Long idGoi = jdbc.queryForObject("SELECT id FROM memberships WHERE code = 'FIT-06M'", Long.class);
+        int goiNoiTiep = given().contentType(ContentType.JSON).header(auth(tokenHoiVien))
+                .body(Map.of("membershipId", idGoi))
+                .when().post("/registrations").then().statusCode(201).extract().path("id");
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("method", "BANK_TRANSFER"))
+                .when().post("/billing/registrations/" + goiNoiTiep + "/confirm").then().statusCode(200);
+
+        LocalDate ngayBatDauNoiTiep = jdbc.queryForObject(
+                "SELECT start_date FROM registrations WHERE id = ?", LocalDate.class, goiNoiTiep);
+        assertThat(ngayBatDauNoiTiep).as("Gói nối tiếp ACTIVE nhưng chưa tới ngày bắt đầu")
+                .isAfter(LocalDate.now());
+
+        datKyBaoLuu(-1, 5);
+        registrationService.capNhatTrangThaiBaoLuu();
+        assertThat(trangThaiHopDong()).isEqualTo("FROZEN");
+        String maGoiDau = jdbc.queryForObject(
+                "SELECT registration_code FROM registrations WHERE id = ?", String.class, registrationId);
+
+        // Xem trước phải trỏ về gói đang bảo lưu và báo rõ là đang bảo lưu
+        given().header(auth(tokenLeTan))
+                .when().get("/check-ins/preview/" + memberId)
+                .then().statusCode(200)
+                .body("registrationCode", equalTo(maGoiDau))
+                .body("thongBao", containsString("bảo lưu"));
+
+        // Quét vào thật: dùng gói đầu, kết thúc bảo lưu; gói nối tiếp không bị đụng tới
+        quetVao().then().statusCode(200)
+                .body("result", equalTo("ALLOWED"))
+                .body("registrationCode", equalTo(maGoiDau));
+        assertThat(trangThaiHopDong()).isEqualTo("ACTIVE");
+        assertThat(trangThaiBaoLuu()).isEqualTo("ENDED");
     }
 
     // ==================================================== tiện ích
