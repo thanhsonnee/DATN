@@ -1,6 +1,8 @@
 package com.gym.feedback.api.dto;
 
 import com.gym.feedback.domain.EquipmentStatus;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -14,6 +16,11 @@ public record UpdateEquipmentRequest(
 
         @Size(max = 120, message = "Tên khu/phòng không quá 120 ký tự")
         String roomName,
+
+        @NotNull(message = "Vui lòng nhập số lượng")
+        @Min(value = 1, message = "Số lượng phải từ 1 trở lên")
+        @Max(value = 9999, message = "Số lượng không quá 9999")
+        Integer quantity,
 
         @NotNull(message = "Vui lòng chọn trạng thái")
         EquipmentStatus status,

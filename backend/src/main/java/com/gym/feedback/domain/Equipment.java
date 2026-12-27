@@ -25,6 +25,9 @@ public class Equipment extends BaseEntity {
 
     private String roomName;
 
+    /** Số lượng cái của loại/khu thiết bị này (≥ 1). Trạng thái áp dụng chung cho cả dòng. */
+    private int quantity = 1;
+
     @Enumerated(EnumType.STRING)
     private EquipmentStatus status = EquipmentStatus.ACTIVE;
 

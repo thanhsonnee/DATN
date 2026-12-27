@@ -8,11 +8,11 @@ import java.time.LocalDate;
 public record FreezeRequest(
 
         @NotNull(message = "Vui lòng chọn ngày bắt đầu bảo lưu")
-        @Future(message = "Ngày bắt đầu bảo lưu phải ở tương lai")
+        @FutureOrPresent(message = "Ngày bắt đầu bảo lưu không được ở quá khứ")
         LocalDate fromDate,
 
         @NotNull(message = "Vui lòng chọn ngày kết thúc bảo lưu")
-        @Future(message = "Ngày kết thúc bảo lưu phải ở tương lai")
+        @FutureOrPresent(message = "Ngày kết thúc bảo lưu không được ở quá khứ")
         LocalDate toDate,
 
         @NotBlank(message = "Vui lòng nhập lý do bảo lưu")

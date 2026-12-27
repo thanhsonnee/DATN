@@ -144,6 +144,7 @@ class FinanceApiTest {
                 .then().statusCode(201)
                 .body("status", equalTo("DRAFT"))
                 .body("items", hasSize(3))
+                .body("hasManualEdits", equalTo(false))
                 .extract().path("id");
 
         // 2. Lấy chi tiết bảng lương
@@ -159,6 +160,12 @@ class FinanceApiTest {
                 .when().put("/finance/payrolls/items/" + itemId)
                 .then().statusCode(200)
                 .body("bonusAmount", equalTo(500000.0f));
+
+        // Đã chỉnh tay thì phải báo, để web cảnh báo trước khi tính lại
+        given().header(auth(tokenKeToan))
+                .when().get("/finance/payrolls/" + payrollId)
+                .then().statusCode(200)
+                .body("hasManualEdits", equalTo(true));
 
         // 4. Admin duyệt bảng lương
         given().header(auth(tokenAdmin))

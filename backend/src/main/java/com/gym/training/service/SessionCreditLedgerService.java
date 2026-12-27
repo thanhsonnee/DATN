@@ -72,7 +72,7 @@ public class SessionCreditLedgerService {
                 LedgerEntryType.CONSUME, LedgerSourceType.PT_SESSION, ptSessionId)) {
             throw ApiException.conflict("ALREADY_CONSUMED",
                     "Buổi tập này đã được trừ buổi rồi");
-        }
+        } //nếu buổi tập xong đã đc trừ buổi rồicột updated_at, deleted_at kia, xem lúc nào dùng, dùng với mục đích gì, thì bỏ qua
         return ghiButToan(registration, LedgerEntryType.CONSUME, -1,
                 LedgerSourceType.PT_SESSION, ptSessionId,
                 "Hoàn thành buổi tập #" + ptSessionId);

@@ -27,10 +27,11 @@ public class EquipmentService {
         Equipment e = new Equipment();
         e.setName(req.name().trim());
         e.setRoomName(req.roomName() != null ? req.roomName().trim() : null);
+        e.setQuantity(req.quantity() != null ? req.quantity() : 1);
         e.setNote(req.note() != null ? req.note().trim() : null);
 
         e = equipmentRepo.save(e);
-        log.info("Tạo thiết bị #{}: {}", e.getId(), e.getName());
+        log.info("Tạo thiết bị #{}: {} (x{})", e.getId(), e.getName(), e.getQuantity());
         return EquipmentResponse.from(e);
     }
 
@@ -51,6 +52,7 @@ public class EquipmentService {
         Equipment e = require(id);
         e.setName(req.name().trim());
         e.setRoomName(req.roomName() != null ? req.roomName().trim() : null);
+        e.setQuantity(req.quantity());
         e.setStatus(req.status());
         e.setNote(req.note() != null ? req.note().trim() : null);
 

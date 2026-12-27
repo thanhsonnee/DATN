@@ -189,7 +189,7 @@ function TabThuNgan() {
   )
 }
 
-/** Mở và đóng ca, kèm đối soát tiền mặt cuối ca. */
+/** Mở và đóng ca, kèm đối soát tổng thu (mọi hình thức thanh toán) cuối ca. */
 function CaLamViec() {
   const { data: ca } = useCaHienTai()
   const moCa = useMoCa()
@@ -215,7 +215,7 @@ function CaLamViec() {
         <CardHeader title="Ca làm việc" subtitle="Chưa mở ca" />
         <CardBody className="space-y-3">
           <Alert tone="info">
-            Phải mở ca trước khi thu tiền mặt. Không có ca thì khoản thu sẽ nằm ngoài
+            Phải mở ca trước khi thu tiền (mọi hình thức). Không có ca thì khoản thu sẽ nằm ngoài
             mọi lần đối soát.
           </Alert>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
@@ -225,7 +225,7 @@ function CaLamViec() {
             </div>
             <div className="mt-1 text-xs text-slate-500">
               {dauCa?.source === 'NOI_TIEP_CA_TRUOC' &&
-                'Nối tiếp số tiền đếm được lúc đóng ca gần nhất, vì tiền vẫn còn ở quầy.'}
+                'Nối tiếp tổng thu thực nhận lúc đóng ca gần nhất, vì Kế toán chưa nhận số tiền đó.'}
               {dauCa?.source === 'KE_TOAN_DA_NHAN' &&
                 'Kế toán đã xác nhận nhận tiền của ca gần nhất nên quầy bắt đầu từ 0.'}
               {dauCa?.source === 'CA_DAU_TIEN' &&
@@ -241,7 +241,7 @@ function CaLamViec() {
     )
   }
 
-  const tienMatThu = (ca.expectedCash ?? ca.openingBalance) - ca.openingBalance
+  const tongThuTrongCa = (ca.expectedCash ?? ca.openingBalance) - ca.openingBalance
 
   return (
     <>
@@ -258,15 +258,15 @@ function CaLamViec() {
               <dd className="font-medium">{ca.employeeName}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Tiền mặt đầu ca</dt>
+              <dt className="text-slate-500">Tiền đầu ca</dt>
               <dd className="font-medium">{tien(ca.openingBalance)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Tiền mặt thu trong ca</dt>
-              <dd className="font-medium text-emerald-700">+{tien(tienMatThu)}</dd>
+              <dt className="text-slate-500">Tổng thu trong ca (mọi hình thức)</dt>
+              <dd className="font-medium text-emerald-700">+{tien(tongThuTrongCa)}</dd>
             </div>
             <div className="flex justify-between border-t border-slate-100 pt-1">
-              <dt className="font-semibold text-slate-700">Tổng tiền mặt theo sổ</dt>
+              <dt className="font-semibold text-slate-700">Tổng phải có theo sổ</dt>
               <dd className="font-bold text-slate-900">{tien(ca.expectedCash ?? ca.openingBalance)}</dd>
             </div>
           </dl>
@@ -276,29 +276,29 @@ function CaLamViec() {
         </CardBody>
       </Card>
 
-      <Modal open={moHopThoaiDong} title="Đóng ca và đối soát tiền mặt" onClose={() => setMoHopThoaiDong(false)}>
+      <Modal open={moHopThoaiDong} title="Đóng ca và đối soát tổng thu" onClose={() => setMoHopThoaiDong(false)}>
         <div className="space-y-4">
           <div className="rounded-lg bg-slate-50 p-3 space-y-1.5 text-sm">
             <div className="flex justify-between text-slate-600">
-              <span>Tiền mặt đầu ca:</span>
+              <span>Tiền đầu ca:</span>
               <span>{tien(ca.openingBalance)}</span>
             </div>
             <div className="flex justify-between text-slate-600">
-              <span>Tiền mặt thu trong ca:</span>
-              <span className="text-emerald-700 font-medium">+{tien(tienMatThu)}</span>
+              <span>Tổng thu trong ca (mọi hình thức):</span>
+              <span className="text-emerald-700 font-medium">+{tien(tongThuTrongCa)}</span>
             </div>
             <div className="flex justify-between border-t border-slate-200 pt-1.5 font-bold text-slate-900">
-              <span>Tổng tiền mặt hệ thống tính (theo sổ):</span>
+              <span>Tổng phải có hệ thống tính (theo sổ):</span>
               <span className="text-blue-700">{tien(ca.expectedCash ?? ca.openingBalance)}</span>
             </div>
           </div>
 
           <Alert tone="info">
-            Hệ thống đã tính sẵn số tiền theo sổ sách bên trên. Lễ tân chỉ cần đếm lại két tiền ngoài đời thực: nếu khớp thì giữ nguyên bấm <b>Chốt ca</b>; nếu thiếu/thừa thì sửa lại số tiền và ghi lý do.
+            Hệ thống đã tính sẵn tổng tiền theo sổ sách bên trên, gồm cả tiền mặt, chuyển khoản và thẻ. Lễ tân đối chiếu số thực nhận (tiền mặt đếm được, các khoản chuyển khoản/thẻ đã kiểm tra): nếu khớp thì giữ nguyên bấm <b>Chốt ca</b>; nếu thiếu/thừa thì sửa lại số tiền và ghi lý do.
           </Alert>
 
           <Input
-            label="Tiền mặt đếm được thực tế trong két"
+            label="Tổng tiền thực nhận trong ca (mọi hình thức)"
             type="number"
             value={tienDemDuoc}
             onChange={(e) => setTienDemDuoc(e.target.value)}
@@ -317,7 +317,7 @@ function CaLamViec() {
 
           {dongCa.isSuccess && (
             <Alert tone={dongCa.data.status === 'CLOSED' ? 'success' : 'error'}>
-              Theo sổ: {tien(dongCa.data.expectedCash ?? 0)} · Đếm được:{' '}
+              Theo sổ: {tien(dongCa.data.expectedCash ?? 0)} · Thực nhận:{' '}
               {tien(dongCa.data.countedCash ?? 0)} · Chênh lệch:{' '}
               <b>{tien(dongCa.data.difference ?? 0)}</b>
             </Alert>
@@ -597,7 +597,7 @@ function TabDoiSoatCa() {
                         <th className="px-5 py-3">Thu theo gói tập</th>
                         <th className="px-5 py-3">Thu theo hình thức</th>
                         <th className="px-5 py-3 text-right">Tổng thu</th>
-                        <th className="px-5 py-3">Đối soát két</th>
+                        <th className="px-5 py-3">Đối soát tổng thu</th>
                         <th className="px-5 py-3">Trạng thái</th>
                         <th className="px-5 py-3"></th>
                       </tr>
@@ -793,7 +793,7 @@ function DongCaDoiSoat({
           ) : (
             <Badge tone="green">Khớp sổ</Badge>
           )}
-          <div className="mt-1 text-slate-400">Đếm được: {tien(ca.countedCash ?? 0)}</div>
+          <div className="mt-1 text-slate-400">Thực nhận: {tien(ca.countedCash ?? 0)}</div>
         </td>
         <td className="px-5 py-3">
           {ca.receiptStatus === 'FULL' ? (
@@ -1699,7 +1699,6 @@ function tenDanhMucChiPhi(cat: string) {
     case 'RENT': return 'Mặt bằng'
     case 'UTILITIES': return 'Điện / Nước'
     case 'EQUIPMENT_MAINTENANCE': return 'Bảo trì máy'
-    case 'SALARY': return 'Lương'
     case 'SUPPLIES': return 'Vật tư'
     case 'MARKETING': return 'Marketing'
     default: return 'Khác'

@@ -134,8 +134,8 @@ public class BillingService {
      * Ghi nhận một khoản thu.
      *
      * <p>Mọi khoản thu (tiền mặt hay chuyển khoản...) bắt buộc có ca làm việc đang
-     * mở của người thu — nếu không, khoản thu sẽ nằm ngoài mọi lần đối soát. Riêng
-     * số tiền mặt kỳ vọng của ca chỉ cộng các khoản CASH.
+     * mở của người thu — nếu không, khoản thu sẽ nằm ngoài mọi lần đối soát. Số tiền
+     * phải có của ca cộng khoản thu này dù là hình thức nào.
      *
      * <p>Khi hóa đơn được thu đủ, hợp đồng tự kích hoạt và sổ cái tự được cấp buổi.
      */
@@ -152,9 +152,6 @@ public class BillingService {
 
         if (inv.getStatus() == InvoiceStatus.PAID) {
             throw ApiException.conflict("ALREADY_PAID", "Hóa đơn này đã thanh toán đủ");
-        }
-        if (inv.getStatus() == InvoiceStatus.CANCELLED) {
-            throw ApiException.badRequest("INVOICE_CANCELLED", "Hóa đơn đã bị hủy");
         }
         if (soTien == null || soTien.compareTo(BigDecimal.ZERO) <= 0) {
             throw ApiException.badRequest("INVALID_AMOUNT", "Số tiền thu phải lớn hơn 0");
@@ -250,11 +247,16 @@ public class BillingService {
     }
 
     /**
-     * Đóng ca và đối soát tiền mặt.
+     * Đóng ca và đối soát số tiền thu được.
      *
-     * <p>Hệ thống tính ra số tiền <b>phải có</b> trong két, lễ tân nhập số
-     * <b>đếm được</b>. Lệch nhau thì ca chuyển sang trạng thái cần giải trình —
-     * đây là điểm kiểm soát thất thoát chính của quầy.
+     * <p>Hệ thống tính ra số tiền <b>phải có</b> = tiền đầu ca + tổng mọi khoản thu
+     * trong ca, MỌI hình thức (tiền mặt, chuyển khoản, thẻ...). Lễ tân nhập tổng số
+     * tiền <b>thực nhận được</b> (tiền mặt đếm được cộng các khoản chuyển khoản/thẻ đã
+     * đối chiếu). Lệch nhau thì ca chuyển sang trạng thái cần giải trình — đây là
+     * điểm kiểm soát thất thoát chính của quầy.
+     *
+     * <p>Các cột {@code expected_cash}/{@code counted_cash} giữ tên cũ nhưng nay là
+     * tổng mọi hình thức thanh toán, không riêng tiền mặt.
      */
     @Transactional
     public CashShiftResponse dongCa(Long actorUserId, BigDecimal tienDemDuoc, String lyDoLech) {
@@ -268,7 +270,7 @@ public class BillingService {
             throw ApiException.badRequest("INVALID_AMOUNT", "Số tiền đếm được không hợp lệ");
         }
 
-        BigDecimal thuTrongCa = paymentRepo.tongTienMatTrongCa(ca.getId(), PaymentStatus.SUCCEEDED);
+        BigDecimal thuTrongCa = paymentRepo.tongThuTrongCa(ca.getId(), PaymentStatus.SUCCEEDED);
         BigDecimal phaiCo = ca.getOpeningBalance().add(thuTrongCa).setScale(2, RoundingMode.HALF_UP);
         BigDecimal demDuoc = tienDemDuoc.setScale(2, RoundingMode.HALF_UP);
 
@@ -311,8 +313,7 @@ public class BillingService {
     @Transactional(readOnly = true)
     public List<InvoiceResponse> congNo() {
         return invoiceRepo.findByStatusInAndDeletedAtIsNullOrderByDueDateAsc(
-                        List.of(InvoiceStatus.UNPAID, InvoiceStatus.PARTIALLY_PAID,
-                                InvoiceStatus.OVERDUE))
+                        List.of(InvoiceStatus.UNPAID, InvoiceStatus.PARTIALLY_PAID))
                 .stream().map(InvoiceResponse::from).toList();
     }
 
@@ -330,8 +331,8 @@ public class BillingService {
     }
 
     /**
-     * Ca đã đóng gần nhất của cả quầy — két dùng chung nên tiền đếm được cuối ca này
-     * chính là tiền đầu ca của ca kế tiếp, bất kể ai mở. Trả {@code null} nếu chưa
+     * Ca đã đóng gần nhất của cả quầy — quầy dùng chung nên tổng thu thực nhận cuối ca
+     * này chính là tiền đầu ca của ca kế tiếp, bất kể ai mở. Trả {@code null} nếu chưa
      * có ca nào từng đóng.
      */
     @Transactional(readOnly = true)
@@ -345,7 +346,7 @@ public class BillingService {
     public enum NguonTienDauCa {
         /** Chưa có ca nào đóng: quầy bắt đầu từ 0. */
         CA_DAU_TIEN,
-        /** Nối tiếp số đếm được lúc đóng ca gần nhất, vì tiền vẫn còn ở quầy. */
+        /** Nối tiếp tổng thu thực nhận lúc đóng ca gần nhất, vì Kế toán chưa nhận số tiền đó. */
         NOI_TIEP_CA_TRUOC,
         /** Kế toán đã xác nhận nhận tiền của ca gần nhất, quầy bắt đầu lại từ 0. */
         KE_TOAN_DA_NHAN
@@ -354,13 +355,13 @@ public class BillingService {
     public record TienDauCa(BigDecimal soTien, NguonTienDauCa nguon) {}
 
     /**
-     * Tiền đầu ca của ca sắp mở. Quầy là chỗ duy nhất giữ tiền mặt nên số này nối tiếp
-     * ca đóng gần nhất, bất kể ai đóng:
+     * Tiền đầu ca của ca sắp mở: tổng thu (mọi hình thức) lễ tân ghi nhận lúc đóng ca
+     * gần nhất, bất kể ai đóng, cho tới khi Kế toán nhận số tiền đó:
      * <ul>
      *   <li>chưa có ca nào đóng: 0;</li>
-     *   <li>ca gần nhất đã được Kế toán xác nhận nhận tiền: 0 (tiền đã rời quầy);</li>
-     *   <li>còn lại: số tiền đếm được lúc đóng ca đó (tiền vẫn nằm ở quầy, kể cả khi
-     *       đã sang ngày mới — không có mốc thời gian nào tự đưa số này về 0).</li>
+     *   <li>ca gần nhất đã được Kế toán xác nhận nhận tiền: 0 (đã bàn giao cho Kế toán);</li>
+     *   <li>còn lại: số tổng thu thực nhận lúc đóng ca đó (chưa bàn giao nên vẫn tính
+     *       tiếp, kể cả khi đã sang ngày mới — không có mốc thời gian nào tự đưa về 0).</li>
      * </ul>
      */
     @Transactional(readOnly = true)
@@ -382,7 +383,7 @@ public class BillingService {
         Employee nv = nhanVienCuaTaiKhoan(actorUserId);
         return shiftRepo.findByEmployeeIdAndStatus(nv.getId(), CashShiftStatus.OPEN)
                 .map(ca -> {
-                    BigDecimal thuTrongCa = paymentRepo.tongTienMatTrongCa(ca.getId(), PaymentStatus.SUCCEEDED);
+                    BigDecimal thuTrongCa = paymentRepo.tongThuTrongCa(ca.getId(), PaymentStatus.SUCCEEDED);
                     BigDecimal expected = ca.getOpeningBalance().add(thuTrongCa).setScale(2, RoundingMode.HALF_UP);
                     return new CashShiftResponse(
                             ca.getId(),

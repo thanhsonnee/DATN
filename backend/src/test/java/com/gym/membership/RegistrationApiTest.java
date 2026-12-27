@@ -58,6 +58,9 @@ class RegistrationApiTest {
     @Autowired
     RegistrationRepository registrationRepo;
 
+    @Autowired
+    com.gym.settings.service.SystemSettingService settings;
+
     private String tokenHoiVien;
     private String tokenLeTan;
 
@@ -318,14 +321,50 @@ class RegistrationApiTest {
     }
 
     @Test
-    @DisplayName("Báo bảo lưu quá gấp thì bị từ chối")
-    void baoLuu_baoQuaGap() {
+    @DisplayName("Mặc định không bắt buộc báo trước: bảo lưu từ hôm nay, lễ tân duyệt xong thì hợp đồng bị khóa ngay")
+    void baoLuu_tuHomNayCoHieuLucNgay() {
         int id = muaGoi("FIT-06M", null, null).then().extract().path("id");
         kichHoat(id);
 
-        xinBaoLuu(id, LocalDate.now().plusDays(1), 10)
-                .then().statusCode(400)
-                .body("code", equalTo("FREEZE_TOO_LATE"));
+        xinBaoLuu(id, LocalDate.now(), 5)
+                .then().statusCode(200)
+                .body("freeze.status", equalTo("PENDING"));
+
+        given().contentType(ContentType.JSON).header(auth(tokenLeTan))
+                .body(Map.of("approved", true))
+        .when().post("/registrations/" + id + "/freeze/decision")
+        .then().statusCode(200)
+                .body("freeze.status", equalTo("ACTIVE"))
+                .body("status", equalTo("FROZEN"));
+    }
+
+    @Test
+    @DisplayName("Ngày bắt đầu bảo lưu ở quá khứ thì bị từ chối")
+    void baoLuu_ngayQuaKhu() {
+        int id = muaGoi("FIT-06M", null, null).then().extract().path("id");
+        kichHoat(id);
+
+        xinBaoLuu(id, LocalDate.now().minusDays(1), 5)
+                .then().statusCode(400);
+    }
+
+    @Test
+    @DisplayName("Admin tăng số ngày báo trước lên 3 thì báo bảo lưu quá gấp bị từ chối")
+    void baoLuu_baoQuaGapKhiDatNguongBaoTruoc() {
+        int id = muaGoi("FIT-06M", null, null).then().extract().path("id");
+        kichHoat(id);
+
+        // setUp TRUNCATE ... CASCADE làm trống system_settings nên phải tự tạo lại dòng tham số
+        jdbc.update("INSERT INTO system_settings(setting_key, setting_value, description) "
+                  + "VALUES ('membership.freeze.min-advance-days', '0', 'test') ON CONFLICT DO NOTHING");
+        settings.capNhat("membership.freeze.min-advance-days", "3", 1L);
+        try {
+            xinBaoLuu(id, LocalDate.now().plusDays(1), 10)
+                    .then().statusCode(400)
+                    .body("code", equalTo("FREEZE_TOO_LATE"));
+        } finally {
+            settings.capNhat("membership.freeze.min-advance-days", "0", 1L);
+        }
     }
 
     @Test

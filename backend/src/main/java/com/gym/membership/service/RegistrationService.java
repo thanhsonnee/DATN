@@ -288,7 +288,7 @@ public class RegistrationService {
                     "Gói này chỉ cho bảo lưu tối đa " + maxDays + " ngày, bạn đang xin " + days + " ngày");
         }
 
-        int freezeMinAdvanceDays = settings.getInt("membership.freeze.min-advance-days", 3);
+        int freezeMinAdvanceDays = settings.getInt("membership.freeze.min-advance-days", 0);
         long advance = ChronoUnit.DAYS.between(LocalDate.now(), req.fromDate());
         if (advance < freezeMinAdvanceDays) {
             throw ApiException.badRequest("FREEZE_TOO_LATE",

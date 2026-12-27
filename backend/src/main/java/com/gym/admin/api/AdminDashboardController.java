@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,10 +20,13 @@ public class AdminDashboardController {
 
     private final AdminDashboardService service;
 
-    @Operation(summary = "Tổng quan dashboard Admin")
+    @Operation(summary = "Tổng quan dashboard Admin",
+            description = "month/year (tùy chọn, truyền cả hai) chọn kỳ xem doanh thu, chi phí và ca thiếu tiền; "
+                    + "bỏ trống = tháng hiện tại")
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping
-    public AdminDashboardResponse tongQuan() {
-        return service.tongQuan();
+    public AdminDashboardResponse tongQuan(@RequestParam(required = false) Integer month,
+                                           @RequestParam(required = false) Integer year) {
+        return service.tongQuan(month, year);
     }
 }

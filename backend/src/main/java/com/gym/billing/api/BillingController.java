@@ -97,7 +97,7 @@ public class BillingController {
     // ------------------------------------------------------------ ca làm việc
 
     @Operation(summary = "Mở ca làm việc",
-            description = "Phải mở ca trước khi thu tiền mặt, nếu không khoản thu sẽ nằm "
+            description = "Phải mở ca trước khi thu tiền (mọi hình thức), nếu không khoản thu sẽ nằm "
                         + "ngoài mọi lần đối soát. Tiền đầu ca do hệ thống tự xác định "
                         + "(xem GET /cash-shifts/opening-balance), KHÔNG nhận từ client để "
                         + "lễ tân không tự khai số đầu ca.")
@@ -109,7 +109,7 @@ public class BillingController {
     }
 
     @Operation(summary = "Tiền đầu ca sẽ được dùng cho ca kế tiếp",
-            description = "Nối tiếp số đếm được của ca đóng gần nhất; về 0 nếu chưa có ca nào "
+            description = "Nối tiếp tổng thu thực nhận của ca đóng gần nhất; về 0 nếu chưa có ca nào "
                         + "hoặc Kế toán đã xác nhận nhận tiền của ca đó. Chỉ để hiển thị — số "
                         + "thật do hệ thống tính lại lúc mở ca.")
     @PreAuthorize("hasAnyRole('RECEPTIONIST','ADMIN')")
@@ -119,8 +119,9 @@ public class BillingController {
         return new TienDauCaResponse(t.soTien(), t.nguon().name());
     }
 
-    @Operation(summary = "Đóng ca và đối soát tiền mặt",
-            description = "Lệch giữa số đếm được và số theo sổ thì BẮT BUỘC ghi lý do.")
+    @Operation(summary = "Đóng ca và đối soát tổng thu",
+            description = "Số theo sổ = tiền đầu ca + tổng mọi khoản thu trong ca (mọi hình thức). "
+                        + "`countedCash` là tổng lễ tân thực nhận. Lệch nhau thì BẮT BUỘC ghi lý do.")
     @PreAuthorize("hasAnyRole('RECEPTIONIST','ADMIN')")
     @PostMapping("/cash-shifts/close")
     public CashShiftResponse dongCa(@AuthenticationPrincipal Long userId,
@@ -139,7 +140,7 @@ public class BillingController {
     }
 
     @Operation(summary = "Ca đã đóng gần nhất của quầy",
-            description = "Để gợi ý tiền đầu ca: két dùng chung nên `countedCash` của ca này "
+            description = "Để gợi ý tiền đầu ca: quầy dùng chung nên `countedCash` của ca này "
                         + "là số tiền đầu ca hợp lý của ca kế tiếp. Lấy ca đóng gần nhất của "
                         + "MỌI lễ tân, không riêng người gọi. 204 nếu chưa có ca nào từng đóng.")
     @PreAuthorize("hasAnyRole('RECEPTIONIST','ADMIN')")

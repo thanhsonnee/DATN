@@ -127,7 +127,9 @@ export function QuanLyPhanHoiPage() {
               {equipment.map((eq) => (
                 <div key={eq.id} className="flex items-center justify-between px-5 py-3">
                   <div>
-                    <p className="text-sm font-medium text-slate-900">{eq.name}</p>
+                    <p className="text-sm font-medium text-slate-900">
+                      {eq.name} <span className="font-normal text-slate-500">× {eq.quantity}</span>
+                    </p>
                     {eq.roomName && <p className="text-xs text-slate-500">{eq.roomName}</p>}
                   </div>
                   <div className="flex items-center gap-2">
@@ -237,18 +239,21 @@ function HopThoaiSuaThietBi({ thietBi, onClose }: { thietBi: Equipment; onClose:
   const suaThietBi = useUpdateEquipment()
   const [ten, setTen] = useState(thietBi.name)
   const [phong, setPhong] = useState(thietBi.roomName ?? '')
+  const [soLuong, setSoLuong] = useState(String(thietBi.quantity))
   const [status, setStatus] = useState(thietBi.status)
   const [ghiChu, setGhiChu] = useState(thietBi.note ?? '')
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!ten.trim()) return
+    const sl = Number(soLuong)
+    if (!ten.trim() || !Number.isInteger(sl) || sl < 1) return
 
     suaThietBi.mutate(
       {
         id: thietBi.id,
         name: ten.trim(),
         roomName: phong.trim() || undefined,
+        quantity: sl,
         status,
         note: ghiChu.trim() || undefined,
       },
@@ -262,7 +267,11 @@ function HopThoaiSuaThietBi({ thietBi, onClose }: { thietBi: Equipment; onClose:
         {suaThietBi.error instanceof ApiError && <Alert tone="error">{suaThietBi.error.message}</Alert>}
 
         <Input label="Tên thiết bị *" value={ten} onChange={(e) => setTen(e.target.value)} required />
-        <Input label="Khu/phòng" value={phong} onChange={(e) => setPhong(e.target.value)} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="Khu/phòng" value={phong} onChange={(e) => setPhong(e.target.value)} />
+          <Input label="Số lượng *" type="number" min={1} max={9999} step={1} value={soLuong}
+                 onChange={(e) => setSoLuong(e.target.value)} required />
+        </div>
 
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Trạng thái</label>
@@ -292,10 +301,12 @@ function QuanLyThietBi() {
   const taoThietBi = useCreateEquipment()
   const [ten, setTen] = useState('')
   const [phong, setPhong] = useState('')
+  const [soLuong, setSoLuong] = useState('1')
+  const slHopLe = Number.isInteger(Number(soLuong)) && Number(soLuong) >= 1
 
   const gui = () => {
-    taoThietBi.mutate({ name: ten, roomName: phong || undefined }, {
-      onSuccess: () => { setTen(''); setPhong('') },
+    taoThietBi.mutate({ name: ten, roomName: phong || undefined, quantity: Number(soLuong) }, {
+      onSuccess: () => { setTen(''); setPhong(''); setSoLuong('1') },
     })
   }
 
@@ -303,15 +314,17 @@ function QuanLyThietBi() {
     <Card>
       <CardHeader title="Thêm thiết bị" subtitle="Chỉ Admin thấy mục này" />
       <CardBody className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           <Input label="Tên thiết bị" value={ten} onChange={(e) => setTen(e.target.value)}
                  placeholder="Máy chạy bộ số 3" />
           <Input label="Khu/phòng (không bắt buộc)" value={phong} onChange={(e) => setPhong(e.target.value)}
                  placeholder="Khu cardio" />
+          <Input label="Số lượng" type="number" min={1} max={9999} step={1} value={soLuong}
+                 onChange={(e) => setSoLuong(e.target.value)} />
         </div>
         {taoThietBi.error instanceof ApiError && <Alert tone="error">{taoThietBi.error.message}</Alert>}
         <div className="flex justify-end">
-          <Button loading={taoThietBi.isPending} disabled={!ten.trim()} onClick={gui}>Thêm thiết bị</Button>
+          <Button loading={taoThietBi.isPending} disabled={!ten.trim() || !slHopLe} onClick={gui}>Thêm thiết bị</Button>
         </div>
       </CardBody>
     </Card>

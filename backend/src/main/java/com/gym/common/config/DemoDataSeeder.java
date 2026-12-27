@@ -1,5 +1,8 @@
 package com.gym.common.config;
 
+import com.gym.feedback.domain.Equipment;
+import com.gym.feedback.domain.EquipmentStatus;
+import com.gym.feedback.repository.EquipmentRepository;
 import com.gym.membership.domain.Membership;
 import com.gym.membership.domain.PackageType;
 import com.gym.membership.repository.MembershipRepository;
@@ -23,6 +26,7 @@ import java.math.BigDecimal;
 public class DemoDataSeeder {
 
     private final MembershipRepository membershipRepo;
+    private final EquipmentRepository equipmentRepo;
 
     @Bean
     public ApplicationRunner seedMemberships() {
@@ -41,6 +45,49 @@ public class DemoDataSeeder {
 
             log.info("Đã nạp {} gói tập mẫu", membershipRepo.count());
         };
+    }
+
+    /**
+     * Thiết bị mẫu để hội viên có gì mà chọn khi báo hỏng. Chỉ nạp khi bảng rỗng (kể cả dòng đã
+     * xóa mềm), nên không bao giờ ghi đè dữ liệu Admin đã nhập. Một dòng là một loại thiết bị
+     * kèm số lượng; hai dòng cố ý đang hỏng/đang sửa để dashboard "Thiết bị cần sửa" có số liệu.
+     */
+    @Bean
+    public ApplicationRunner seedEquipment() {
+        return args -> {
+            if (equipmentRepo.count() > 0) return;
+
+            equipmentRepo.saveAll(java.util.List.of(
+                    tb("Máy chạy bộ", "Khu cardio", 8, EquipmentStatus.ACTIVE, null),
+                    tb("Xe đạp tập", "Khu cardio", 6, EquipmentStatus.ACTIVE, null),
+                    tb("Máy elliptical", "Khu cardio", 4, EquipmentStatus.NEEDS_REPAIR,
+                            "Kêu to khi đạp, chờ kỹ thuật kiểm tra"),
+                    tb("Máy chèo thuyền", "Khu cardio", 2, EquipmentStatus.UNDER_REPAIR,
+                            "Đang thay dây kéo"),
+                    tb("Tạ tay (bộ 2–30kg)", "Khu tạ tự do", 12, EquipmentStatus.ACTIVE, null),
+                    tb("Tạ đòn Olympic", "Khu tạ tự do", 6, EquipmentStatus.ACTIVE, null),
+                    tb("Ghế tập tạ đa năng", "Khu tạ tự do", 8, EquipmentStatus.ACTIVE, null),
+                    tb("Giá tập squat", "Khu tạ tự do", 3, EquipmentStatus.ACTIVE, null),
+                    tb("Khung xà đơn / xà kép", "Khu tạ tự do", 2, EquipmentStatus.ACTIVE, null),
+                    tb("Máy ép ngực", "Khu máy tập", 2, EquipmentStatus.ACTIVE, null),
+                    tb("Máy kéo xô", "Khu máy tập", 2, EquipmentStatus.ACTIVE, null),
+                    tb("Máy ép đùi (leg press)", "Khu máy tập", 2, EquipmentStatus.ACTIVE, null),
+                    tb("Máy tập vai", "Khu máy tập", 2, EquipmentStatus.ACTIVE, null),
+                    tb("Thảm tập yoga", "Khu yoga & giãn cơ", 30, EquipmentStatus.ACTIVE, null),
+                    tb("Bóng tập Swiss ball", "Khu yoga & giãn cơ", 10, EquipmentStatus.ACTIVE, null)));
+
+            log.info("Đã nạp {} thiết bị mẫu", equipmentRepo.count());
+        };
+    }
+
+    private Equipment tb(String name, String roomName, int quantity, EquipmentStatus status, String note) {
+        Equipment e = new Equipment();
+        e.setName(name);
+        e.setRoomName(roomName);
+        e.setQuantity(quantity);
+        e.setStatus(status);
+        e.setNote(note);
+        return e;
     }
 
     private Membership pkg(String code, String name, PackageType type, Integer days,

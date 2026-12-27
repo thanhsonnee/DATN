@@ -227,7 +227,7 @@ public class PtSessionService {
      * đánh dấu hoàn thành mà số dư không đổi, hay ngược lại.
      */
     private PtSession hoanTatNeuDuHaiBen(PtSession s, boolean tuDuyet) {
-        if (!s.daXacNhanDuHaiBen()) return s;
+        if (!s.daXacNhanDuHaiBen()) return s; //
 
         s.setStatus(SessionStatus.COMPLETED);
         s.setAutoConfirmed(tuDuyet);
@@ -246,11 +246,14 @@ public class PtSessionService {
      * có tỷ lệ tự duyệt cao bất thường, đó là dấu hiệu cần xem lại.
      */
     @Transactional
+    // transactional: 
     public int tuDuyetBuoiQuaHan() {
         var hetHan = OffsetDateTime.now().minusHours(GIO_TU_DUYET);
         List<PtSession> danhSach = sessionRepo.timBuoiChoHoiVienXacNhan(hetHan);
 
+        // s là biến tạm để duyệt danh sách, s đại diện cho đối tượng buổi tập thực tế
         for (PtSession s : danhSach) {
+        //lần lượt lấy từng phần tử trong danhsach và gán vào biến s
             s.setMemberConfirmedAt(OffsetDateTime.now());
             hoanTatNeuDuHaiBen(s, true);
         }

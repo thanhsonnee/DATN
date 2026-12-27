@@ -15,13 +15,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByInvoiceIdOrderByIdAsc(Long invoiceId);
 
     /**
-     * Tổng tiền mặt đã thu trong một ca. Mọi hình thức thanh toán đều gắn ca, nhưng
-     * chỉ tiền mặt nằm trong két nên chỉ cộng các khoản CASH.
+     * Tổng tiền đã thu trong một ca, cộng MỌI hình thức thanh toán (tiền mặt, chuyển
+     * khoản, thẻ...). Dùng để tính số phải có khi đóng ca.
      */
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p "
-         + "WHERE p.cashShift.id = :shiftId AND p.status = :status "
-         + "AND p.method = com.gym.billing.domain.PaymentMethod.CASH")
-    BigDecimal tongTienMatTrongCa(@Param("shiftId") Long shiftId, @Param("status") PaymentStatus status);
+         + "WHERE p.cashShift.id = :shiftId AND p.status = :status")
+    BigDecimal tongThuTrongCa(@Param("shiftId") Long shiftId, @Param("status") PaymentStatus status);
 
     /** Tổng đã thu của một hóa đơn, dùng để cập nhật lại số đã trả. */
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p "

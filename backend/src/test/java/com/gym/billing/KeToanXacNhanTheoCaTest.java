@@ -94,12 +94,16 @@ class KeToanXacNhanTheoCaTest {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 1_000_000, "CASH");
         thuTien(tokenLeTanA, invoiceA, 3_200_000, "BANK_TRANSFER");
-        // Đầu ca 0 (quầy chưa có ca nào đóng) + thu tiền mặt 1.000.000 = 1.000.000
-        dongCa(tokenLeTanA, 1_000_000);
+        // Đầu ca 0 (quầy chưa có ca nào đóng) + thu 1.000.000 tiền mặt + 3.200.000 chuyển khoản
+        // = 4.200.000: số phải có cộng cả chuyển khoản, nên lễ tân khai đúng 4.200.000 thì khớp sổ
+        dongCa(tokenLeTanA, 4_200_000);
 
         given().header(auth(tokenKeToan)).when().get("/finance/cash-shifts")
                 .then().statusCode(200)
                 .body("size()", equalTo(1))
+                .body("[0].shiftStatus", equalTo("CLOSED"))
+                .body("[0].expectedCash", comparesEqualTo(4200000f))
+                .body("[0].countedCash", comparesEqualTo(4200000f))
                 .body("[0].employeeName", equalTo("Vu Thi Mai"))
                 .body("[0].employeeCode", equalTo("EM-018"))
                 .body("[0].totalCollected", comparesEqualTo(4200000f))
@@ -114,11 +118,11 @@ class KeToanXacNhanTheoCaTest {
     void moiLeTanMotCaRieng() {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 4_200_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 0);
+        dongCaDungSo(tokenLeTanA);
 
         moCa(tokenLeTanB);
         thuTien(tokenLeTanB, invoiceB, 1_000_000, "CARD_POS");
-        dongCa(tokenLeTanB, 0);
+        dongCaDungSo(tokenLeTanB);
 
         given().header(auth(tokenKeToan)).when().get("/finance/cash-shifts")
                 .then().statusCode(200)
@@ -132,10 +136,10 @@ class KeToanXacNhanTheoCaTest {
     void xacNhanTungCaRieng() {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 4_200_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 0);
+        dongCaDungSo(tokenLeTanA);
         moCa(tokenLeTanB);
         thuTien(tokenLeTanB, invoiceB, 4_200_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanB, 0);
+        dongCaDungSo(tokenLeTanB);
 
         int caA = idCa("EM-018");
         given().header(auth(tokenKeToan)).when().post("/finance/cash-shifts/" + caA + "/confirm")
@@ -207,14 +211,14 @@ class KeToanXacNhanTheoCaTest {
     void moCaMoiThuTiepSauKhiDaXacNhanCaCu() {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 2_000_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 0);
+        dongCaDungSo(tokenLeTanA);
         int caCu = idCa("EM-018");
         given().header(auth(tokenKeToan)).when().post("/finance/cash-shifts/" + caCu + "/confirm")
                 .then().statusCode(200);
 
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 2_200_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 0);
+        dongCaDungSo(tokenLeTanA);
 
         given().header(auth(tokenKeToan)).when().get("/finance/cash-shifts")
                 .then().statusCode(200)
@@ -251,7 +255,7 @@ class KeToanXacNhanTheoCaTest {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 1_000_000, "CASH");
         thuTien(tokenLeTanA, invoiceA, 3_200_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 1_000_000);
+        dongCaDungSo(tokenLeTanA);
 
         given().header(auth(tokenKeToan))
                 .when().get("/finance/cash-shifts/" + idCa("EM-018") + "/payments")
@@ -283,7 +287,7 @@ class KeToanXacNhanTheoCaTest {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 1_000_000, "CASH");
         thuTien(tokenLeTanA, invoiceA, 3_200_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 1_000_000);
+        dongCaDungSo(tokenLeTanA);
         int ca = idCa("EM-018");
 
         // Nhận 4.000.000 / 4.200.000 mà không ghi lý do → từ chối
@@ -319,7 +323,7 @@ class KeToanXacNhanTheoCaTest {
     void nhanBoSungPhanThieu() {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 4_200_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 0);
+        dongCaDungSo(tokenLeTanA);
         int ca = idCa("EM-018");
 
         given().contentType(ContentType.JSON).header(auth(tokenKeToan))
@@ -360,7 +364,7 @@ class KeToanXacNhanTheoCaTest {
     void soTienNhanKhongHopLe() {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 1_000_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 0);
+        dongCaDungSo(tokenLeTanA);
         int ca = idCa("EM-018");
 
         given().contentType(ContentType.JSON).header(auth(tokenKeToan))
@@ -388,7 +392,7 @@ class KeToanXacNhanTheoCaTest {
     void huyLanNhanGanNhat() {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 4_200_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 0);
+        dongCaDungSo(tokenLeTanA);
         int ca = idCa("EM-018");
 
         given().contentType(ContentType.JSON).header(auth(tokenKeToan))
@@ -416,7 +420,7 @@ class KeToanXacNhanTheoCaTest {
         moCa(tokenLeTanA);
         thuTien(tokenLeTanA, invoiceA, 1_000_000, "CASH");
         thuTien(tokenLeTanA, invoiceB, 500_000, "BANK_TRANSFER");
-        dongCa(tokenLeTanA, 1_000_000);
+        dongCaDungSo(tokenLeTanA);
 
         given().header(auth(tokenKeToan)).when().get("/finance/cash-shifts")
                 .then().statusCode(200)
@@ -441,6 +445,19 @@ class KeToanXacNhanTheoCaTest {
         given().contentType(ContentType.JSON).header(auth(token))
                 .body(Map.of("countedCash", demDuoc))
                 .when().post("/billing/cash-shifts/close").then().statusCode(200);
+    }
+
+    /**
+     * Đóng ca với số thực nhận đúng bằng số hệ thống tính (tiền đầu ca + tổng thu MỌI
+     * hình thức). Số phải có lấy từ chính API ca hiện tại nên test không phụ thuộc việc
+     * ca trước có để lại tiền đầu ca hay không.
+     */
+    private void dongCaDungSo(String token) {
+        double phaiCo = given().header(auth(token))
+                .when().get("/billing/cash-shifts/current")
+                .then().statusCode(200)
+                .extract().jsonPath().getDouble("expectedCash");
+        dongCa(token, (int) Math.round(phaiCo));
     }
 
     private void thuTien(String token, int invoiceId, int soTien, String hinhThuc) {

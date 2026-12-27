@@ -33,9 +33,13 @@ endpoint dạng `https://t3.storageapi.dev`, region `auto`) — kho tương thí
 nên `MinioClient` kết nối được chỉ bằng đổi cấu hình. **Ảnh upload ở local và
 ảnh upload trên bản deploy nằm ở hai nơi lưu trữ vật lý khác nhau, hoàn toàn
 tách biệt** — đừng giả định ảnh test ở máy dev sẽ xuất hiện trên production
-hay ngược lại. Lưu ý: bản deploy Railway đã **hết thời hạn dùng thử** (trial
-expired, Postgres offline) nên hiện không chạy; mọi thứ chỉ chạy được ở local
-qua `docker compose`).
+hay ngược lại. Lưu ý: bản deploy Railway **đang chạy** (kiểm tra ngày
+2026-12-24: `/actuator/health` trả `UP`, đăng nhập sai trả 401 nên DB truy vấn
+được), địa chỉ công khai `https://datn-production-23653e44.up.railway.app`
+(API tại `/api/v1`). Ghi chú cũ "trial expired, Postgres offline" đã lỗi thời,
+và địa chỉ cũ `gym-backend-production-867a` không còn tồn tại. Mobile mặc định
+trỏ vào bản deploy này (xem `mobile/src/config.ts`), nên điện thoại dùng được
+từ mọi mạng mà không cần bật backend local).
 
 ## Commands
 

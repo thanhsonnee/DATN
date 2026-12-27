@@ -13,6 +13,7 @@ export function useEquipmentList() {
 export interface CreateEquipmentInput {
   name: string
   roomName?: string
+  quantity?: number
   note?: string
 }
 
@@ -28,6 +29,7 @@ export interface UpdateEquipmentInput {
   id: number
   name: string
   roomName?: string
+  quantity: number
   status: EquipmentStatus
   note?: string
 }

@@ -80,6 +80,7 @@ export function useUploadMemberPhoto() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['check-ins', 'preview'] })
+      qc.invalidateQueries({ queryKey: ['check-ins', 'pending-requests'] })
       qc.invalidateQueries({ queryKey: ['members', 'search'] })
     },
   })
@@ -129,6 +130,7 @@ export function useDeleteMemberPhoto() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['check-ins', 'preview'] })
+      qc.invalidateQueries({ queryKey: ['check-ins', 'pending-requests'] })
       qc.invalidateQueries({ queryKey: ['members', 'search'] })
     },
   })

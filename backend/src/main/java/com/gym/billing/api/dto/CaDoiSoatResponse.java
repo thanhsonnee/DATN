@@ -15,7 +15,7 @@ public record CaDoiSoatResponse(
         String employeeName,
         OffsetDateTime openedAt,
         OffsetDateTime closedAt,
-        /** Kết quả lễ tân tự đối soát két lúc đóng ca: CLOSED (khớp) hoặc DISCREPANCY (lệch). */
+        /** Kết quả lễ tân tự đối soát tổng thu lúc đóng ca: CLOSED (khớp) hoặc DISCREPANCY (lệch). */
         String shiftStatus,
         BigDecimal openingBalance,
         BigDecimal expectedCash,

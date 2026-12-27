@@ -5,7 +5,7 @@ import com.gym.billing.domain.CashShift;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
-/** Ca làm việc kèm kết quả đối soát tiền mặt. */
+/** Ca làm việc kèm kết quả đối soát số tiền thu được (mọi hình thức thanh toán). */
 public record CashShiftResponse(
         Long id,
         Long employeeId,
@@ -13,9 +13,9 @@ public record CashShiftResponse(
         OffsetDateTime openedAt,
         OffsetDateTime closedAt,
         BigDecimal openingBalance,
-        /** Số hệ thống tính ra là phải có trong két. */
+        /** Số hệ thống tính ra: tiền đầu ca + tổng mọi khoản thu trong ca. */
         BigDecimal expectedCash,
-        /** Số lễ tân đếm được. */
+        /** Tổng số tiền lễ tân thực nhận được (mọi hình thức). */
         BigDecimal countedCash,
         /** Âm là thiếu tiền so với sổ. */
         BigDecimal difference,
