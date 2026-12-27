@@ -212,6 +212,7 @@ export interface Equipment {
   id: number;
   name: string;
   roomName: string | null;
+  quantity: number;
   status: string;
   note: string | null;
 }
